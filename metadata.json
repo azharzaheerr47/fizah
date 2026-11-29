@@ -1,0 +1,6 @@
+{
+  "name": "Loom & Petal — Handmade Crochet Boutique",
+  "description": "A feminine, artisan handmade crochet boutique offering handcrafted bags, flowers, cardigans, accessories, plushies, and cozy home decor made with love.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

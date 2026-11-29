@@ -1,0 +1,155 @@
+import { useState } from 'react';
+import { Heart, ShoppingBag } from 'lucide-react';
+import type { Product } from '../types/shop';
+import { formatPKR } from '../utils/shopLogic';
+import { ProductMedia } from './ProductMedia';
+
+interface ProductCardProps {
+  product: Product;
+  isWishlisted: boolean;
+  onToggleWishlist: (productId: string) => void;
+  onViewDetails: (productId: string) => void;
+  onAddToCart: (product: Product, colorName: string, size: string) => void;
+}
+
+export function ProductCard({
+  product,
+  isWishlisted,
+  onToggleWishlist,
+  onViewDetails,
+  onAddToCart,
+}: ProductCardProps) {
+  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+  const [justAdded, setJustAdded] = useState(false);
+
+  const activeColor = product.colors[selectedColorIdx] || product.colors[0];
+  const defaultSize = product.sizes?.[0] || 'One Size';
+
+  const handleQuickAdd = () => {
+    onAddToCart(product, activeColor.name, defaultSize);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1400);
+  };
+
+  return (
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-[#EAE0E3] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      {/* Media Region */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F5EEF0]">
+        <button
+          type="button"
+          onClick={() => onViewDetails(product.id)}
+          className="block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#9E556B]"
+          aria-label={`View details for ${product.name}`}
+        >
+          <ProductMedia
+            src={product.primaryImage}
+            alt={product.name}
+            motif={product.motif}
+            colorHex={activeColor?.hex}
+            accentHex={activeColor?.accentHex}
+            className="h-full w-full"
+            imgClassName="group-hover:scale-[1.03]"
+          />
+        </button>
+
+        {/* Wishlist Heart */}
+        <button
+          type="button"
+          onClick={() => onToggleWishlist(product.id)}
+          aria-label={
+            isWishlisted
+              ? `Remove ${product.name} from wishlist`
+              : `Add ${product.name} to wishlist`
+          }
+          aria-pressed={isWishlisted}
+          className={`absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+            isWishlisted
+              ? 'border-[#9E556B] bg-[#9E556B] text-white'
+              : 'border-[#EAE0E3] bg-white/90 text-[#5A4952] hover:bg-white hover:text-[#9E556B]'
+          }`}
+        >
+          <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
+        </button>
+      </div>
+
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col p-3.5 sm:p-5">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-[#7D6B74] sm:text-[11px]">
+          {product.categoryLabel}
+          {product.isNewArrival ? ' · New' : ''}
+        </p>
+
+        <h3 className="mt-1 font-display text-lg font-semibold leading-snug text-[#2D2228] sm:text-xl">
+          <button
+            type="button"
+            onClick={() => onViewDetails(product.id)}
+            className="text-left hover:text-[#9E556B]"
+          >
+            {product.name}
+          </button>
+        </h3>
+
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#6E5D66]">
+          {product.shortDescription}
+        </p>
+
+        {/* Color Swatches */}
+        <div className="mt-3 flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Available colors for ${product.name}`}>
+            {product.colors.map((color, idx) => {
+              const selected = idx === selectedColorIdx;
+              return (
+                <button
+                  key={color.name}
+                  type="button"
+                  onClick={() => setSelectedColorIdx(idx)}
+                  title={color.name}
+                  aria-label={`Select color ${color.name} for ${product.name}`}
+                  aria-pressed={selected}
+                  className={`h-4 w-4 rounded-full border transition-transform sm:h-4.5 sm:w-4.5 ${
+                    selected
+                      ? 'scale-110 border-[#2D2228] ring-2 ring-[#2D2228]/20'
+                      : 'border-[#D8C8CE] hover:scale-105'
+                  }`}
+                  style={{ backgroundColor: color.hex }}
+                />
+              );
+            })}
+          </div>
+          <span className="truncate text-[11px] text-[#7D6B74]">
+            {activeColor.name}
+          </span>
+        </div>
+
+        {/* Price + Actions */}
+        <div className="mt-auto pt-3 sm:pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-1 border-t border-[#F1E8EB] pt-2.5 sm:pt-3">
+            <span className="text-sm font-semibold tabular-nums text-[#2D2228] sm:text-base">
+              {formatPKR(product.price)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onViewDetails(product.id)}
+              className="text-xs font-medium text-[#7A6394] hover:text-[#2D2228] hover:underline whitespace-nowrap"
+            >
+              View Details
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-medium whitespace-nowrap sm:mt-3 sm:gap-2 ${
+              justAdded
+                ? 'bg-[#7A6394] text-white'
+                : 'bg-[#F5EEF0] text-[#2D2228] hover:bg-[#9E556B] hover:text-white'
+            }`}
+          >
+            <ShoppingBag className="h-3.5 w-3.5" />
+            <span>{justAdded ? 'Added to Bag' : 'Add to Cart'}</span>
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
