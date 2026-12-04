@@ -6,7 +6,7 @@ import {
   INSTAGRAM_GALLERY,
   LAVENDER_CARDIGAN_IMAGE,
   SAMPLE_REVIEWS,
-} from '../data/products';
+} from '../catalog/products';
 import type {
   CategoryRecord,
   PageRoute,

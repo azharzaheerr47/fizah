@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PRODUCTS } from './data/products';
+import { PRODUCTS } from './catalog/products';
 import type {
   AdminSection,
   AdminUserProfile,

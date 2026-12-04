@@ -4,7 +4,7 @@ import {
   DAISY_TOTE_IMAGE,
   HERO_IMAGE,
   TULIP_BOUQUET_IMAGE,
-} from '../data/products';
+} from '../catalog/products';
 import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
 
 interface AboutPageProps {

@@ -1,5 +1,5 @@
 import { Heart, Search, X } from 'lucide-react';
-import { FEATURED_CATEGORIES, TRENDING_COLLECTIONS } from '../data/products';
+import { FEATURED_CATEGORIES, TRENDING_COLLECTIONS } from '../catalog/products';
 import type {
   CategoryId,
   CategoryRecord,

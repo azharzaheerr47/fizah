@@ -5,7 +5,7 @@ import {
   INSTAGRAM_GALLERY,
   LAVENDER_CARDIGAN_IMAGE,
   TRENDING_COLLECTIONS,
-} from '../src/data/products.ts';
+} from '../src/catalog/products.ts';
 import { STORE_CONFIG } from '../src/config/store.ts';
 import type {
   CategoryRecord,

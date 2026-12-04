@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { PRODUCTS } from '../../src/data/products.ts';
+import { PRODUCTS } from '../../src/catalog/products.ts';
 import type {
   AdminActivityLogRecord,
   AnalyticsOverview,
