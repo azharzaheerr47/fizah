@@ -1,4 +1,4 @@
-import { STORE_CONFIG } from '../config/store';
+import { STORE_CONFIG } from '../config/store.ts';
 import type {
   CartItem,
   CategoryId,

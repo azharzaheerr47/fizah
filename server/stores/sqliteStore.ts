@@ -55,8 +55,10 @@ export class SqliteStore implements StoreRepository {
   private db: DatabaseSync;
 
   constructor(dbPath?: string) {
-    const resolvedPath =
-      dbPath || path.resolve(process.cwd(), 'data', 'fizah_knits.db');
+    const defaultDir = process.env.VERCEL
+      ? '/tmp'
+      : path.resolve(process.cwd(), 'data');
+    const resolvedPath = dbPath || path.join(defaultDir, 'fizah_knits.db');
     if (resolvedPath !== ':memory:') {
       fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
     }

@@ -76,7 +76,8 @@ function loadStoredWishlist(): string[] {
 
 function parseRouteFromLocation(): PageRoute {
   if (typeof window === 'undefined') return { page: 'home' };
-  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const rawPathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const pathname = rawPathname.toLowerCase();
   if (window.location.hash === '#admin' || pathname === '/admin') {
     return { page: 'admin', section: 'dashboard' };
   }
@@ -92,7 +93,7 @@ function parseRouteFromLocation(): PageRoute {
   if (pathname === '/contact') return { page: 'contact' };
   if (pathname === '/checkout') return { page: 'checkout' };
   if (pathname.startsWith('/product/')) {
-    const id = decodeURIComponent(pathname.slice('/product/'.length));
+    const id = decodeURIComponent(rawPathname.slice('/product/'.length));
     if (id) return { page: 'product', productId: id };
   }
   return { page: 'home' };
