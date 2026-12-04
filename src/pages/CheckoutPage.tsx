@@ -11,6 +11,7 @@ import type {
   CartItem,
   CheckoutDetails,
   OrderConfirmation,
+  OrderRecord,
   PageRoute,
 } from '../types/shop';
 import {
@@ -21,7 +22,6 @@ import {
   calculateOrderTotal,
   CheckoutValidationErrors,
   formatPKR,
-  generateOrderNumber,
   validateCheckoutForm,
 } from '../utils/shopLogic';
 import { ProductMedia } from '../components/ProductMedia';
@@ -48,6 +48,8 @@ export function CheckoutPage({
 }: CheckoutPageProps) {
   const [form, setForm] = useState<CheckoutDetails>(INITIAL_FORM);
   const [errors, setErrors] = useState<CheckoutValidationErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
 
@@ -69,6 +71,7 @@ export function CheckoutPage({
 
   const handleFieldChange = (field: keyof CheckoutDetails, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+    setSubmitError(null);
     if (errors[field]) {
       setErrors((prev) => {
         const copy = { ...prev };
@@ -78,7 +81,7 @@ export function CheckoutPage({
     }
   };
 
-  const handlePlaceCODOrder = (e: React.FormEvent) => {
+  const handlePlaceCODOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     const validation = validateCheckoutForm(form);
     if (Object.keys(validation).length > 0) {
@@ -86,24 +89,65 @@ export function CheckoutPage({
       return;
     }
 
-    const receipt: OrderConfirmation = {
-      orderNumber: generateOrderNumber(),
-      placedAt: new Date().toLocaleDateString('en-PK', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }),
-      paymentMethod: 'Cash on Delivery',
-      customer: { ...form },
-      items: [...items],
-      subtotal,
-      deliveryFee,
-      total,
-      whatsappUrl: liveWhatsAppUrl,
-    };
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer: form,
+          paymentMethod: 'Cash on Delivery',
+          items: items.map((item) => ({
+            productId: item.productId,
+            selectedColor: item.selectedColor,
+            selectedSize: item.selectedSize,
+            quantity: item.quantity,
+          })),
+        }),
+      });
 
-    setConfirmation(receipt);
-    onClearCart();
+      const data = (await response.json()) as {
+        order?: OrderRecord;
+        error?: string;
+      };
+      if (!response.ok || !data.order) {
+        setSubmitError(data.error || 'Could not place order. Please check your details.');
+        setSubmitting(false);
+        return;
+      }
+
+      const order = data.order;
+      setConfirmation({
+        orderNumber: order.orderNumber,
+        placedAt: new Date().toLocaleDateString('en-PK', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        }),
+        paymentMethod: order.paymentMethod,
+        customer: order.customer,
+        items: order.items,
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        total: order.total,
+        whatsappUrl: buildWhatsAppUrl(
+          STORE_CONFIG.whatsappBusinessNumber,
+          buildWhatsAppOrderMessage(
+            order.items,
+            order.subtotal,
+            order.deliveryFee,
+            order.total,
+            order.customer
+          )
+        ),
+      });
+      onClearCart();
+    } catch {
+      setSubmitError('Network error while submitting your order. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyWhatsAppMessage = async () => {
@@ -119,46 +163,49 @@ export function CheckoutPage({
   if (confirmation) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 md:py-16">
-        <div className="rounded-2xl border border-[#EAE0E3] bg-white p-6 sm:p-10">
-          <div className="flex items-center gap-3 text-[#6E497A]">
+        <div className="rounded-2xl border border-[#EBDCE1] bg-white p-6 sm:p-10">
+          <div className="flex items-center gap-3 text-[#76546A]">
             <CheckCircle2 className="h-7 w-7 shrink-0" />
             <p className="text-xs font-semibold uppercase tracking-[0.16em]">
               Order Confirmed · {confirmation.orderNumber}
             </p>
           </div>
 
-          <h1 className="mt-3 font-display text-3xl font-semibold text-[#2D2228] sm:text-4xl">
+          <h1 className="mt-3 font-display text-3xl font-semibold text-[#30262B] sm:text-4xl">
             Thank You, {confirmation.customer.fullName}!
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5A4952]">
-            Your handmade crochet order has been received ({confirmation.paymentMethod}). Our studio will confirm dispatch timing via phone or WhatsApp before shipping to {confirmation.customer.city}.
+          <p className="mt-2 text-sm leading-relaxed text-[#5C4A54]">
+            Your handmade crochet order has been saved ({confirmation.paymentMethod}). Our studio will confirm crafting &amp; dispatch timing via phone or WhatsApp before shipping to {confirmation.customer.city}.
           </p>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 border-y border-[#EAE0E3] py-6 sm:grid-cols-2">
+          <div className="mt-8 grid grid-cols-1 gap-6 border-y border-[#EBDCE1] py-6 sm:grid-cols-2">
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6E5D66]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
                 Delivery Details
               </h2>
-              <p className="mt-2 text-sm font-medium text-[#2D2228]">
+              <p className="mt-2 text-sm font-medium text-[#30262B]">
                 {confirmation.customer.fullName}
               </p>
-              <p className="text-xs text-[#5A4952]">{confirmation.customer.phone}</p>
-              <p className="text-xs text-[#5A4952]">{confirmation.customer.email}</p>
-              <p className="mt-1 text-xs text-[#5A4952]">
+              <p className="text-xs text-[#5C4A54]">{confirmation.customer.phone}</p>
+              <p className="text-xs text-[#5C4A54]">{confirmation.customer.email}</p>
+              <p className="mt-1 text-xs text-[#5C4A54]">
                 {confirmation.customer.address}, {confirmation.customer.city}
               </p>
             </div>
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6E5D66]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
                 Order Summary
               </h2>
-              <p className="mt-2 text-xs text-[#5A4952]">
+              <p className="mt-2 text-xs text-[#5C4A54]">
+                Order Number: {confirmation.orderNumber}
+              </p>
+              <p className="text-xs text-[#5C4A54]">
                 Order Date: {confirmation.placedAt}
               </p>
-              <p className="text-xs text-[#5A4952]">
+              <p className="text-xs text-[#5C4A54]">
                 Payment: {confirmation.paymentMethod}
               </p>
-              <p className="mt-2 text-base font-semibold tabular-nums text-[#2D2228]">
+              <p className="mt-2 text-base font-semibold tabular-nums text-[#30262B]">
                 Total Payable: {formatPKR(confirmation.total)}
               </p>
             </div>
@@ -168,11 +215,11 @@ export function CheckoutPage({
             {confirmation.items.map((item) => (
               <li
                 key={item.key}
-                className="flex items-center justify-between text-sm text-[#2D2228]"
+                className="flex items-center justify-between text-sm text-[#30262B]"
               >
                 <span>
                   {item.name}{' '}
-                  <span className="text-xs text-[#6E5D66]">
+                  <span className="text-xs text-[#5C4A54]">
                     ({item.selectedColor} · {item.selectedSize}) × {item.quantity}
                   </span>
                 </span>
@@ -187,7 +234,7 @@ export function CheckoutPage({
             <button
               type="button"
               onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-              className="rounded-full bg-[#9E556B] px-6 py-3 text-sm font-medium text-white hover:bg-[#864357]"
+              className="rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white hover:bg-[#5E4154]"
             >
               Continue Shopping
             </button>
@@ -196,7 +243,7 @@ export function CheckoutPage({
                 href={confirmation.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full border border-[#7A6394] px-6 py-3 text-sm font-medium text-[#5E4978] hover:bg-[#EFEAF6]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#76546A] px-6 py-3 text-sm font-medium text-[#76546A] hover:bg-[#DCD2F0]/40"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>Send Copy via WhatsApp</span>
@@ -211,16 +258,16 @@ export function CheckoutPage({
   if (items.length === 0) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center sm:px-6">
-        <h1 className="font-display text-4xl font-semibold text-[#2D2228]">
+        <h1 className="font-display text-4xl font-semibold text-[#30262B]">
           Your Shopping Bag is Empty
         </h1>
-        <p className="mt-3 text-sm text-[#6E5D66]">
+        <p className="mt-3 text-sm text-[#5C4A54]">
           Add handmade crochet bags, flowers, cardigans, or plushies before checking out.
         </p>
         <button
           type="button"
           onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-          className="mt-6 rounded-full bg-[#9E556B] px-6 py-3 text-sm font-medium text-white hover:bg-[#864357]"
+          className="mt-6 rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white hover:bg-[#5E4154]"
         >
           Browse Boutique
         </button>
@@ -233,35 +280,40 @@ export function CheckoutPage({
       <button
         type="button"
         onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E5D66] hover:text-[#9E556B]"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C4A54] hover:text-[#76546A]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>Return to Shop</span>
       </button>
 
-      <h1 className="mt-3 font-display text-4xl font-semibold text-[#2D2228]">
+      <h1 className="mt-3 font-display text-4xl font-semibold text-[#30262B]">
         Checkout &amp; Delivery
       </h1>
-      <p className="mt-1.5 text-sm text-[#6E5D66]">
+      <p className="mt-1.5 text-sm text-[#5C4A54]">
         Complete your Cash on Delivery order below or send your basket directly to our WhatsApp studio.
       </p>
 
       <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-        {/* Left: Customer Form */}
         <form
           onSubmit={handlePlaceCODOrder}
           noValidate
-          className="rounded-2xl border border-[#EAE0E3] bg-white p-6 sm:p-8 lg:col-span-7"
+          className="rounded-2xl border border-[#EBDCE1] bg-white p-6 sm:p-8 lg:col-span-7"
         >
-          <h2 className="font-display text-2xl font-semibold text-[#2D2228]">
+          <h2 className="font-display text-2xl font-semibold text-[#30262B]">
             Recipient &amp; Shipping Information
           </h2>
+
+          {submitError && (
+            <div className="mt-4 rounded-xl border border-[#C58F9D] bg-[#F5E6EA] px-4 py-3 text-xs font-medium text-[#30262B]">
+              {submitError}
+            </div>
+          )}
 
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label
                 htmlFor="checkout-fullName"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 Full Name *
               </label>
@@ -271,17 +323,17 @@ export function CheckoutPage({
                 value={form.fullName}
                 onChange={(e) => handleFieldChange('fullName', e.target.value)}
                 placeholder="e.g. Ayesha Khan"
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
               {errors.fullName && (
-                <p className="mt-1 text-xs text-[#A33B52]">{errors.fullName}</p>
+                <p className="mt-1 text-xs text-[#9E455B]">{errors.fullName}</p>
               )}
             </div>
 
             <div>
               <label
                 htmlFor="checkout-phone"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 Phone / WhatsApp Number *
               </label>
@@ -291,17 +343,17 @@ export function CheckoutPage({
                 value={form.phone}
                 onChange={(e) => handleFieldChange('phone', e.target.value)}
                 placeholder="e.g. 0300 1234567"
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
               {errors.phone && (
-                <p className="mt-1 text-xs text-[#A33B52]">{errors.phone}</p>
+                <p className="mt-1 text-xs text-[#9E455B]">{errors.phone}</p>
               )}
             </div>
 
             <div>
               <label
                 htmlFor="checkout-email"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 Email Address *
               </label>
@@ -311,17 +363,17 @@ export function CheckoutPage({
                 value={form.email}
                 onChange={(e) => handleFieldChange('email', e.target.value)}
                 placeholder="ayesha@example.com"
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
               {errors.email && (
-                <p className="mt-1 text-xs text-[#A33B52]">{errors.email}</p>
+                <p className="mt-1 text-xs text-[#9E455B]">{errors.email}</p>
               )}
             </div>
 
             <div>
               <label
                 htmlFor="checkout-city"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 City *
               </label>
@@ -331,17 +383,17 @@ export function CheckoutPage({
                 value={form.city}
                 onChange={(e) => handleFieldChange('city', e.target.value)}
                 placeholder="e.g. Lahore, Karachi, Islamabad"
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
               {errors.city && (
-                <p className="mt-1 text-xs text-[#A33B52]">{errors.city}</p>
+                <p className="mt-1 text-xs text-[#9E455B]">{errors.city}</p>
               )}
             </div>
 
             <div className="sm:col-span-2">
               <label
                 htmlFor="checkout-address"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 Complete Delivery Address *
               </label>
@@ -351,17 +403,17 @@ export function CheckoutPage({
                 value={form.address}
                 onChange={(e) => handleFieldChange('address', e.target.value)}
                 placeholder="House / Apartment number, street, sector or phase, nearby landmark"
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
               {errors.address && (
-                <p className="mt-1 text-xs text-[#A33B52]">{errors.address}</p>
+                <p className="mt-1 text-xs text-[#9E455B]">{errors.address}</p>
               )}
             </div>
 
             <div className="sm:col-span-2">
               <label
                 htmlFor="checkout-notes"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#5A4952]"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
               >
                 Custom Color / Gift Note (Optional)
               </label>
@@ -371,20 +423,19 @@ export function CheckoutPage({
                 value={form.notes}
                 onChange={(e) => handleFieldChange('notes', e.target.value)}
                 placeholder="Gift card message or custom yarn shade preference..."
-                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FCF9F7] px-4 py-2.5 text-sm text-[#2D2228] focus:border-[#9E556B] focus:bg-white focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Payment Method Box */}
-          <div className="mt-7 rounded-xl border border-[#EAE0E3] bg-[#F8F1F4] p-4">
+          <div className="mt-7 rounded-xl border border-[#EBDCE1] bg-[#F5E6EA] p-4">
             <div className="flex items-center gap-2.5">
-              <PackageCheck className="h-5 w-5 text-[#9E556B]" />
-              <p className="text-sm font-semibold text-[#2D2228]">
+              <PackageCheck className="h-5 w-5 text-[#76546A]" />
+              <p className="text-sm font-semibold text-[#30262B]">
                 Payment Options: Cash on Delivery or WhatsApp Confirmation
               </p>
             </div>
-            <p className="mt-1 pl-7 text-xs text-[#6E5D66]">
+            <p className="mt-1 pl-7 text-xs text-[#5C4A54]">
               Pay comfortably in cash upon parcel arrival anywhere in Pakistan, or finalize custom yarn preferences directly on WhatsApp.
             </p>
           </div>
@@ -392,16 +443,17 @@ export function CheckoutPage({
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button
               type="submit"
-              className="flex-1 rounded-full bg-[#9E556B] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#864357]"
+              disabled={submitting}
+              className="flex-1 rounded-full bg-[#76546A] px-6 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#5E4154] disabled:opacity-60"
             >
-              Place Cash on Delivery Order
+              {submitting ? 'Confirming Order...' : 'Place Cash on Delivery Order'}
             </button>
 
             <a
               href={liveWhatsAppUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-[#7A6394] bg-white px-6 py-3.5 text-sm font-medium text-[#5E4978] transition-colors hover:bg-[#EFEAF6]"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-[#76546A] bg-white px-6 py-3.5 text-sm font-medium text-[#76546A] transition-colors hover:bg-[#DCD2F0]/40"
             >
               <MessageCircle className="h-4 w-4" />
               <span>Order via WhatsApp</span>
@@ -409,14 +461,13 @@ export function CheckoutPage({
           </div>
         </form>
 
-        {/* Right: Order Summary + WhatsApp Preview */}
         <aside className="space-y-6 lg:col-span-5">
-          <div className="rounded-2xl border border-[#EAE0E3] bg-white p-6 sm:p-7">
-            <h2 className="font-display text-2xl font-semibold text-[#2D2228]">
+          <div className="rounded-2xl border border-[#EBDCE1] bg-white p-6 sm:p-7">
+            <h2 className="font-display text-2xl font-semibold text-[#30262B]">
               Order Summary
             </h2>
 
-            <ul className="mt-5 divide-y divide-[#F1E8EB]">
+            <ul className="mt-5 divide-y divide-[#F5E6EA]">
               {items.map((item) => (
                 <li key={item.key} className="flex items-center gap-3.5 py-3.5">
                   <ProductMedia
@@ -424,59 +475,58 @@ export function CheckoutPage({
                     alt={item.name}
                     motif={item.motif}
                     colorHex={item.selectedColorHex}
-                    className="h-14 w-16 shrink-0 rounded-lg border border-[#EAE0E3]"
+                    className="h-14 w-16 shrink-0 rounded-lg border border-[#EBDCE1]"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#2D2228]">
+                    <p className="truncate text-sm font-semibold text-[#30262B]">
                       {item.name}
                     </p>
-                    <p className="text-xs text-[#6E5D66]">
+                    <p className="text-xs text-[#5C4A54]">
                       {item.selectedColor} · {item.selectedSize} × {item.quantity}
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-medium tabular-nums text-[#2D2228]">
+                  <span className="shrink-0 text-sm font-medium tabular-nums text-[#30262B]">
                     {formatPKR(item.price * item.quantity)}
                   </span>
                 </li>
               ))}
             </ul>
 
-            <div className="mt-4 space-y-2 border-t border-[#EAE0E3] pt-4 text-sm">
-              <div className="flex justify-between text-[#5A4952]">
+            <div className="mt-4 space-y-2 border-t border-[#EBDCE1] pt-4 text-sm">
+              <div className="flex justify-between text-[#5C4A54]">
                 <span>Subtotal</span>
-                <span className="tabular-nums font-medium text-[#2D2228]">
+                <span className="tabular-nums font-medium text-[#30262B]">
                   {formatPKR(subtotal)}
                 </span>
               </div>
-              <div className="flex justify-between text-[#5A4952]">
+              <div className="flex justify-between text-[#5C4A54]">
                 <span>Delivery Charges</span>
-                <span className="tabular-nums font-medium text-[#2D2228]">
+                <span className="tabular-nums font-medium text-[#30262B]">
                   {deliveryFee === 0 ? 'Free Shipping' : formatPKR(deliveryFee)}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-[#EAE0E3] pt-3 text-base font-semibold text-[#2D2228]">
+              <div className="flex justify-between border-t border-[#EBDCE1] pt-3 text-base font-semibold text-[#30262B]">
                 <span>Total Payable</span>
                 <span className="tabular-nums">{formatPKR(total)}</span>
               </div>
             </div>
           </div>
 
-          {/* Prefilled WhatsApp Message Preview */}
-          <div className="rounded-2xl border border-[#EAE0E3] bg-[#F8F1F4] p-5">
+          <div className="rounded-2xl border border-[#EBDCE1] bg-[#F5E6EA] p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5E4978]">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#76546A]">
                 WhatsApp Order Summary Preview
               </h3>
               <button
                 type="button"
                 onClick={handleCopyWhatsAppMessage}
-                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-[#2D2228] hover:bg-[#EFEAF6]"
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-[#30262B] hover:bg-[#DCD2F0]/40"
               >
                 <Copy className="h-3 w-3" />
                 <span>{copiedMessage ? 'Copied' : 'Copy Text'}</span>
               </button>
             </div>
-            <pre className="mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-3.5 font-sans text-xs leading-relaxed text-[#4B3B43]">
+            <pre className="mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-3.5 font-sans text-xs leading-relaxed text-[#30262B]">
               {liveWhatsAppMessage}
             </pre>
           </div>

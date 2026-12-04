@@ -1,0 +1,21 @@
+{
+  "name": "FIZAH.KNITS — Handmade With Love",
+  "short_name": "FIZAH.KNITS",
+  "description": "Premium handmade crochet boutique crafting pastel bags, everlasting flowers, cardigans, plushies, and home decor.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF9F3",
+  "theme_color": "#C58F9D",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

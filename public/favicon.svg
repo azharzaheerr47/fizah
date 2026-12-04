@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#FFF9F3" />
+  <circle cx="32" cy="32" r="25" fill="#F5E6EA" />
+  <!-- Crossed Knitting Needles -->
+  <line x1="12" y1="50" x2="52" y2="12" stroke="#76546A" stroke-width="3" stroke-linecap="round" />
+  <line x1="12" y1="14" x2="52" y2="52" stroke="#76546A" stroke-width="3" stroke-linecap="round" />
+  <circle cx="52" cy="12" r="3.4" fill="#30262B" />
+  <circle cx="12" cy="14" r="3.4" fill="#30262B" />
+  <!-- Central Yarn Ball -->
+  <circle cx="32" cy="34" r="16" fill="#C58F9D" />
+  <path d="M19 27 C25 22, 37 22, 45 28" stroke="#FFF9F3" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M18 35 C26 30, 38 31, 46 37" stroke="#FFF9F3" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M22 43 C28 38, 36 40, 42 44" stroke="#FFF9F3" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M26 20 C24 28, 25 38, 29 48" stroke="#76546A" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round" />
+  <!-- Delicate Floral Blossom -->
+  <g transform="translate(44 44)">
+    <circle cx="0" cy="-4.5" r="3.2" fill="#DCD2F0" />
+    <circle cx="4.3" cy="-1.4" r="3.2" fill="#DCD2F0" />
+    <circle cx="2.6" cy="3.6" r="3.2" fill="#DCD2F0" />
+    <circle cx="-2.6" cy="3.6" r="3.2" fill="#DCD2F0" />
+    <circle cx="-4.3" cy="-1.4" r="3.2" fill="#DCD2F0" />
+    <circle cx="0" cy="0" r="2.4" fill="#76546A" />
+  </g>
+</svg>

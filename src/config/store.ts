@@ -1,12 +1,12 @@
 export const STORE_CONFIG = {
-  brandName: 'Loom & Petal',
-  tagline: 'Handmade Crochet Boutique',
+  brandName: 'FIZAH.KNITS',
+  tagline: 'HANDMADE WITH LOVE',
   // Configurable WhatsApp business number (international format without +)
   whatsappBusinessNumber: '923001234567',
   whatsappDisplayNumber: '+92 300 123 4567',
-  instagramHandle: '@loomandpetal.studio',
-  instagramUrl: 'https://instagram.com/loomandpetal.studio',
-  studioEmail: 'hello@loomandpetal.studio',
+  instagramHandle: '@fizah.knits',
+  instagramUrl: 'https://instagram.com/fizah.knits',
+  studioEmail: 'hello@fizahknits.studio',
   studioLocation: 'Lahore & Nationwide Delivery across Pakistan',
   currencyCode: 'PKR',
   standardDeliveryFee: 250,

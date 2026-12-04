@@ -397,8 +397,8 @@ export function CrochetArtwork({
             <ellipse cx="0" cy="36" rx="44" ry="48" fill={main} stroke={stroke} strokeOpacity="0.2" strokeWidth="2" />
             <circle cx="0" cy="-24" r="46" fill={main} stroke={stroke} strokeOpacity="0.2" strokeWidth="2" />
             {/* Face */}
-            <circle cx="-16" cy="-28" r="4" fill="#2D2228" />
-            <circle cx="16" cy="-28" r="4" fill="#2D2228" />
+            <circle cx="-16" cy="-28" r="4" fill="#30262B" />
+            <circle cx="16" cy="-28" r="4" fill="#30262B" />
             {motif === 'duck' ? (
               <ellipse cx="0" cy="-14" rx="14" ry="7" fill="#EEA760" />
             ) : (
@@ -465,7 +465,7 @@ export function CrochetArtwork({
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden bg-[#F5EEF0] ${className}`}
+      className={`relative flex items-center justify-center overflow-hidden bg-[#F5E6EA] ${className}`}
       role="img"
       aria-label={label || 'Handmade crochet illustration'}
     >
@@ -476,14 +476,14 @@ export function CrochetArtwork({
       >
         <defs>
           <radialGradient id={`glow-${motif}`} cx="50%" cy="45%" r="55%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#F2E7EA" stopOpacity="0.85" />
+            <stop offset="0%" stopColor="#FFF9F3" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#F5E6EA" stopOpacity="0.92" />
           </radialGradient>
         </defs>
         <rect width="400" height="300" fill={`url(#glow-${motif})`} />
         {/* Subtle studio linen horizon */}
-        <line x1="36" y1="248" x2="364" y2="248" stroke="#6E5D66" strokeOpacity="0.14" strokeWidth="1.5" />
-        <ellipse cx="200" cy="252" rx="92" ry="9" fill="#6E5D66" fillOpacity="0.08" />
+        <line x1="36" y1="248" x2="364" y2="248" stroke="#76546A" strokeOpacity="0.16" strokeWidth="1.5" />
+        <ellipse cx="200" cy="252" rx="92" ry="9" fill="#76546A" fillOpacity="0.08" />
         {renderShape()}
       </svg>
     </div>

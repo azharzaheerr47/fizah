@@ -42,14 +42,14 @@ export function SearchOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#2D2228]/40 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#30262B]/40 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="Search handmade crochet catalog"
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#EAE0E3] bg-[#FCF9F7] shadow-xl">
-        <div className="flex items-center gap-3 border-b border-[#EAE0E3] px-5 py-4">
-          <Search className="h-5 w-5 shrink-0 text-[#6E5D66]" />
+      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#EBDCE1] bg-[#FFF9F3] shadow-xl">
+        <div className="flex items-center gap-3 border-b border-[#EBDCE1] px-5 py-4">
+          <Search className="h-5 w-5 shrink-0 text-[#5C4A54]" />
           <label htmlFor="boutique-search-input" className="sr-only">
             Search crochet bags, flowers, cardigans, plushies
           </label>
@@ -60,12 +60,12 @@ export function SearchOverlay({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search daisy tote, tulip bouquet, cardigan, bow..."
-            className="w-full bg-transparent text-base text-[#2D2228] placeholder-[#8E7D86] focus:outline-none"
+            className="w-full bg-transparent text-base text-[#30262B] placeholder-[#8E7D86] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6E5D66] hover:bg-[#F5EEF0] hover:text-[#2D2228]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#5C4A54] hover:bg-[#F5E6EA] hover:text-[#30262B]"
             aria-label="Close search"
           >
             <X className="h-5 w-5" />
@@ -75,14 +75,14 @@ export function SearchOverlay({
         <div className="max-h-[60vh] overflow-y-auto p-5">
           {results.length === 0 ? (
             <div className="py-10 text-center">
-              <p className="font-display text-2xl text-[#2D2228]">No matching pieces found</p>
-              <p className="mt-1 text-sm text-[#6E5D66]">
+              <p className="font-display text-2xl text-[#30262B]">No matching pieces found</p>
+              <p className="mt-1 text-sm text-[#5C4A54]">
                 Try searching for &ldquo;daisy&rdquo;, &ldquo;tulip&rdquo;, &ldquo;lavender&rdquo;, or &ldquo;teddy&rdquo;.
               </p>
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between pb-2 text-xs text-[#6E5D66]">
+              <div className="flex items-center justify-between pb-2 text-xs text-[#5C4A54]">
                 <span>{query.trim() ? 'Matching Designs' : 'Popular Handmade Pieces'}</span>
                 <button
                   type="button"
@@ -90,7 +90,7 @@ export function SearchOverlay({
                     onClose();
                     onNavigate({ page: 'shop', category: 'all', collection: 'all' });
                   }}
-                  className="font-medium text-[#9E556B] hover:underline"
+                  className="font-medium text-[#76546A] hover:underline"
                 >
                   Browse full shop
                 </button>
@@ -103,7 +103,7 @@ export function SearchOverlay({
                     onClose();
                     onNavigate({ page: 'product', productId: product.id });
                   }}
-                  className="flex w-full items-center gap-4 rounded-xl p-2.5 text-left transition-colors hover:bg-[#F5EEF0]"
+                  className="flex w-full items-center gap-4 rounded-xl p-2.5 text-left transition-colors hover:bg-[#F5E6EA]"
                 >
                   <ProductMedia
                     src={product.primaryImage}
@@ -114,14 +114,14 @@ export function SearchOverlay({
                     className="h-14 w-16 shrink-0 rounded-lg"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#2D2228]">
+                    <p className="truncate text-sm font-semibold text-[#30262B]">
                       {product.name}
                     </p>
-                    <p className="truncate text-xs text-[#6E5D66]">
+                    <p className="truncate text-xs text-[#5C4A54]">
                       {product.categoryLabel} · {product.colors.length} yarn shades
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-semibold text-[#2D2228] tabular-nums">
+                  <span className="shrink-0 text-sm font-semibold text-[#30262B] tabular-nums">
                     {formatPKR(product.price)}
                   </span>
                 </button>

@@ -32,13 +32,13 @@ export function ProductCard({
   };
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-[#EAE0E3] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-[#EBDCE1] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       {/* Media Region */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F5EEF0]">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F5E6EA]/50">
         <button
           type="button"
           onClick={() => onViewDetails(product.id)}
-          className="block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#9E556B]"
+          className="block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#76546A]"
           aria-label={`View details for ${product.name}`}
         >
           <ProductMedia
@@ -64,8 +64,8 @@ export function ProductCard({
           aria-pressed={isWishlisted}
           className={`absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
             isWishlisted
-              ? 'border-[#9E556B] bg-[#9E556B] text-white'
-              : 'border-[#EAE0E3] bg-white/90 text-[#5A4952] hover:bg-white hover:text-[#9E556B]'
+              ? 'border-[#76546A] bg-[#76546A] text-white'
+              : 'border-[#EBDCE1] bg-[#FFF9F3]/95 text-[#5C4A54] hover:bg-white hover:text-[#76546A]'
           }`}
         >
           <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
@@ -74,28 +74,32 @@ export function ProductCard({
 
       {/* Card Body */}
       <div className="flex flex-1 flex-col p-3.5 sm:p-5">
-        <p className="text-[10px] font-medium uppercase tracking-wider text-[#7D6B74] sm:text-[11px]">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-[#76546A] sm:text-[11px]">
           {product.categoryLabel}
           {product.isNewArrival ? ' · New' : ''}
         </p>
 
-        <h3 className="mt-1 font-display text-lg font-semibold leading-snug text-[#2D2228] sm:text-xl">
+        <h3 className="mt-1 font-display text-lg font-semibold leading-snug text-[#30262B] sm:text-xl">
           <button
             type="button"
             onClick={() => onViewDetails(product.id)}
-            className="text-left hover:text-[#9E556B]"
+            className="text-left hover:text-[#76546A]"
           >
             {product.name}
           </button>
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#6E5D66]">
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#5C4A54]">
           {product.shortDescription}
         </p>
 
         {/* Color Swatches */}
         <div className="mt-3 flex items-center gap-2">
-          <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Available colors for ${product.name}`}>
+          <div
+            className="flex shrink-0 items-center gap-1.5"
+            role="group"
+            aria-label={`Available colors for ${product.name}`}
+          >
             {product.colors.map((color, idx) => {
               const selected = idx === selectedColorIdx;
               return (
@@ -108,29 +112,29 @@ export function ProductCard({
                   aria-pressed={selected}
                   className={`h-4 w-4 rounded-full border transition-transform sm:h-4.5 sm:w-4.5 ${
                     selected
-                      ? 'scale-110 border-[#2D2228] ring-2 ring-[#2D2228]/20'
-                      : 'border-[#D8C8CE] hover:scale-105'
+                      ? 'scale-110 border-[#30262B] ring-2 ring-[#30262B]/20'
+                      : 'border-[#D9C4CC] hover:scale-105'
                   }`}
                   style={{ backgroundColor: color.hex }}
                 />
               );
             })}
           </div>
-          <span className="truncate text-[11px] text-[#7D6B74]">
+          <span className="truncate text-[11px] text-[#76546A]">
             {activeColor.name}
           </span>
         </div>
 
         {/* Price + Actions */}
         <div className="mt-auto pt-3 sm:pt-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-1 border-t border-[#F1E8EB] pt-2.5 sm:pt-3">
-            <span className="text-sm font-semibold tabular-nums text-[#2D2228] sm:text-base">
+          <div className="flex flex-wrap items-baseline justify-between gap-1 border-t border-[#F5E6EA] pt-2.5 sm:pt-3">
+            <span className="text-sm font-semibold tabular-nums text-[#30262B] sm:text-base">
               {formatPKR(product.price)}
             </span>
             <button
               type="button"
               onClick={() => onViewDetails(product.id)}
-              className="text-xs font-medium text-[#7A6394] hover:text-[#2D2228] hover:underline whitespace-nowrap"
+              className="text-xs font-medium text-[#76546A] hover:text-[#30262B] hover:underline whitespace-nowrap"
             >
               View Details
             </button>
@@ -141,8 +145,8 @@ export function ProductCard({
             onClick={handleQuickAdd}
             className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-medium whitespace-nowrap sm:mt-3 sm:gap-2 ${
               justAdded
-                ? 'bg-[#7A6394] text-white'
-                : 'bg-[#F5EEF0] text-[#2D2228] hover:bg-[#9E556B] hover:text-white'
+                ? 'bg-[#76546A] text-white'
+                : 'bg-[#F5E6EA] text-[#30262B] hover:bg-[#C58F9D] hover:text-white'
             }`}
           >
             <ShoppingBag className="h-3.5 w-3.5" />

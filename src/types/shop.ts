@@ -86,6 +86,7 @@ export interface Product {
   isBestSeller?: boolean;
   isNewArrival?: boolean;
   dimensions?: string;
+  inStock?: boolean;
 }
 
 export interface CartItem {
@@ -110,6 +111,37 @@ export interface CheckoutDetails {
   notes: string;
 }
 
+export type OrderStatus =
+  | 'Pending'
+  | 'Crafting'
+  | 'Shipped'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface OrderRecord {
+  orderNumber: string;
+  customer: CheckoutDetails;
+  items: CartItem[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export type InquiryStatus = 'New' | 'Replied' | 'Archived';
+
+export interface InquiryRecord {
+  id: number;
+  name: string;
+  email: string;
+  topic: string;
+  message: string;
+  status: InquiryStatus;
+  createdAt: string;
+}
+
 export interface OrderConfirmation {
   orderNumber: string;
   placedAt: string;
@@ -130,4 +162,5 @@ export type PageRoute =
   | { page: 'product'; productId: string }
   | { page: 'checkout' }
   | { page: 'about' }
-  | { page: 'contact' };
+  | { page: 'contact' }
+  | { page: 'admin' };

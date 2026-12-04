@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PRODUCTS } from './data/products';
 import type {
   CartItem,
@@ -19,14 +19,15 @@ import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { SearchOverlay } from './components/SearchOverlay';
 import { AboutPage } from './pages/AboutPage';
+import { AdminPage } from './pages/AdminPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopPage } from './pages/ShopPage';
 
-const CART_STORAGE_KEY = 'loom_petal_cart_v1';
-const WISHLIST_STORAGE_KEY = 'loom_petal_wishlist_v1';
+const CART_STORAGE_KEY = 'fizah_knits_cart_v1';
+const WISHLIST_STORAGE_KEY = 'fizah_knits_wishlist_v1';
 
 function loadStoredCart(): CartItem[] {
   try {
@@ -50,10 +51,19 @@ function loadStoredWishlist(): string[] {
   }
 }
 
+function getInitialRoute(): PageRoute {
+  if (typeof window !== 'undefined' && window.location.hash === '#admin') {
+    return { page: 'admin' };
+  }
+  return { page: 'home' };
+}
+
 export default function App() {
-  const [route, setRoute] = useState<PageRoute>({ page: 'home' });
+  const [route, setRoute] = useState<PageRoute>(getInitialRoute);
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [cart, setCart] = useState<CartItem[]>(loadStoredCart);
   const [wishlistIds, setWishlistIds] = useState<string[]>(loadStoredWishlist);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -65,6 +75,33 @@ export default function App() {
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const [shopSearch, setShopSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
+
+  const refreshProducts = useCallback(async () => {
+    try {
+      const response = await fetch('/api/products');
+      if (!response.ok) return;
+      const payload = (await response.json()) as { products?: Product[] };
+      if (Array.isArray(payload.products) && payload.products.length > 0) {
+        setProducts(payload.products);
+      }
+    } catch {
+      // Retain seeded catalog fallback if network request fails
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProducts();
+  }, [refreshProducts]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash === '#admin') {
+        setRoute({ page: 'admin' });
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -88,6 +125,13 @@ export default function App() {
       if (nextRoute.collection !== undefined) setSelectedCollection(nextRoute.collection);
       setNewOnly(Boolean(nextRoute.newOnly));
       setWishlistOnly(Boolean(nextRoute.wishlistOnly));
+    }
+    if (nextRoute.page === 'admin') {
+      if (window.location.hash !== '#admin') {
+        window.history.replaceState(null, '', '#admin');
+      }
+    } else if (window.location.hash === '#admin') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -136,11 +180,11 @@ export default function App() {
 
   const activeProduct =
     route.page === 'product'
-      ? PRODUCTS.find((p) => p.id === route.productId) || PRODUCTS[0]
+      ? products.find((p) => p.id === route.productId) || products[0]
       : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FCF9F7] text-[#2D2228]">
+    <div className="flex min-h-screen flex-col bg-[#FFF9F3] text-[#30262B]">
       <Navbar
         currentRoute={route}
         cartCount={calculateCartCount(cart)}
@@ -153,6 +197,7 @@ export default function App() {
       <main className="flex-1">
         {route.page === 'home' && (
           <HomePage
+            products={products}
             wishlistIds={wishlistIds}
             onToggleWishlist={handleToggleWishlist}
             onNavigate={navigate}
@@ -162,6 +207,7 @@ export default function App() {
 
         {route.page === 'shop' && (
           <ShopPage
+            products={products}
             selectedCategory={selectedCategory}
             selectedCollection={selectedCollection}
             newOnly={newOnly}
@@ -184,6 +230,7 @@ export default function App() {
         {route.page === 'product' && activeProduct && (
           <ProductDetailPage
             product={activeProduct}
+            allProducts={products}
             wishlistIds={wishlistIds}
             onToggleWishlist={handleToggleWishlist}
             onAddToCart={handleAddToCart}
@@ -203,6 +250,14 @@ export default function App() {
         {route.page === 'about' && <AboutPage onNavigate={navigate} />}
 
         {route.page === 'contact' && <ContactPage />}
+
+        {route.page === 'admin' && (
+          <AdminPage
+            authToken={adminToken}
+            onAuthTokenChange={setAdminToken}
+            onCatalogUpdated={refreshProducts}
+          />
+        )}
       </main>
 
       <Footer onNavigate={navigate} />
@@ -218,7 +273,7 @@ export default function App() {
 
       <SearchOverlay
         open={searchOpen}
-        products={PRODUCTS}
+        products={products}
         onClose={() => setSearchOpen(false)}
         onNavigate={navigate}
       />

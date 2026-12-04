@@ -3,19 +3,19 @@
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --color-ivory: #FCF9F7;
-  --color-blush: #F8F1F4;
-  --color-lavender-soft: #EFEAF6;
-  --color-dusty-rose: #9E556B;
-  --color-dusty-rose-hover: #864357;
-  --color-mauve: #6E5D66;
-  --color-plum: #2D2228;
-  --color-lavender-accent: #7A6394;
+  --color-warm-cream: #FFF9F3;
+  --color-soft-pink: #F5E6EA;
+  --color-lavender: #DCD2F0;
+  --color-dusty-rose: #C58F9D;
+  --color-deep-mauve: #76546A;
+  --color-dark-text: #30262B;
 }
 
 html {
   scroll-behavior: smooth;
   font-family: var(--font-sans);
+  background-color: #FFF9F3;
+  color: #30262B;
 }
 
 .font-display {
