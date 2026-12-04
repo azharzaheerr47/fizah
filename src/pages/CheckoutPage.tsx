@@ -5,6 +5,8 @@ import {
   Copy,
   MessageCircle,
   PackageCheck,
+  Search,
+  Tag,
 } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import type {
@@ -13,6 +15,7 @@ import type {
   OrderConfirmation,
   OrderRecord,
   PageRoute,
+  WebsiteSettingsRecord,
 } from '../types/shop';
 import {
   buildWhatsAppOrderMessage,
@@ -20,7 +23,7 @@ import {
   calculateCartSubtotal,
   calculateDeliveryFee,
   calculateOrderTotal,
-  CheckoutValidationErrors,
+  type CheckoutValidationErrors,
   formatPKR,
   validateCheckoutForm,
 } from '../utils/shopLogic';
@@ -28,7 +31,9 @@ import { ProductMedia } from '../components/ProductMedia';
 
 interface CheckoutPageProps {
   items: CartItem[];
+  settings?: WebsiteSettingsRecord | null;
   onClearCart: () => void;
+  onOrderPlaced?: () => Promise<void>;
   onNavigate: (route: PageRoute) => void;
 }
 
@@ -43,7 +48,9 @@ const INITIAL_FORM: CheckoutDetails = {
 
 export function CheckoutPage({
   items,
+  settings,
   onClearCart,
+  onOrderPlaced,
   onNavigate,
 }: CheckoutPageProps) {
   const [form, setForm] = useState<CheckoutDetails>(INITIAL_FORM);
@@ -53,21 +60,39 @@ export function CheckoutPage({
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
 
+  // Coupon state
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | undefined>(undefined);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+
+  // Order lookup tracker
+  const [trackOrderNum, setTrackOrderNum] = useState('');
+  const [trackEmail, setTrackEmail] = useState('');
+  const [trackedOrder, setTrackedOrder] = useState<Partial<OrderRecord> | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [trackingBusy, setTrackingBusy] = useState(false);
+
   const subtotal = calculateCartSubtotal(items);
-  const deliveryFee = calculateDeliveryFee(subtotal);
-  const total = calculateOrderTotal(subtotal);
+  const afterDiscount = Math.max(0, subtotal - discountAmount);
+  const deliveryFee = calculateDeliveryFee(afterDiscount, settings, form.city);
+  const total = calculateOrderTotal(subtotal, discountAmount, settings, form.city);
+
+  const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
 
   const liveWhatsAppMessage = buildWhatsAppOrderMessage(
     items,
     subtotal,
     deliveryFee,
     total,
-    form
+    form,
+    discountAmount,
+    appliedCouponCode,
+    brandName
   );
-  const liveWhatsAppUrl = buildWhatsAppUrl(
-    STORE_CONFIG.whatsappBusinessNumber,
-    liveWhatsAppMessage
-  );
+  const liveWhatsAppUrl = buildWhatsAppUrl(waNumber, liveWhatsAppMessage);
 
   const handleFieldChange = (field: keyof CheckoutDetails, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -78,6 +103,39 @@ export function CheckoutPage({
         delete copy[field];
         return copy;
       });
+    }
+  };
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setApplyingCoupon(true);
+    setCouponFeedback(null);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const data = (await res.json()) as {
+        valid: boolean;
+        discountAmount: number;
+        reason?: string;
+        coupon?: { code: string };
+      };
+      if (!data.valid) {
+        setAppliedCouponCode(undefined);
+        setDiscountAmount(0);
+        setCouponFeedback(data.reason || 'Coupon code is not applicable.');
+        return;
+      }
+      setAppliedCouponCode(data.coupon?.code || code);
+      setDiscountAmount(data.discountAmount);
+      setCouponFeedback(`Promo code ${code} applied (-${formatPKR(data.discountAmount)}).`);
+    } catch {
+      setCouponFeedback('Unable to validate coupon right now.');
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
@@ -98,6 +156,7 @@ export function CheckoutPage({
         body: JSON.stringify({
           customer: form,
           paymentMethod: 'Cash on Delivery',
+          couponCode: appliedCouponCode,
           items: items.map((item) => ({
             productId: item.productId,
             selectedColor: item.selectedColor,
@@ -129,24 +188,58 @@ export function CheckoutPage({
         customer: order.customer,
         items: order.items,
         subtotal: order.subtotal,
+        discountAmount: order.discountAmount,
+        couponCode: order.couponCode,
         deliveryFee: order.deliveryFee,
         total: order.total,
         whatsappUrl: buildWhatsAppUrl(
-          STORE_CONFIG.whatsappBusinessNumber,
+          waNumber,
           buildWhatsAppOrderMessage(
             order.items,
             order.subtotal,
             order.deliveryFee,
             order.total,
-            order.customer
+            order.customer,
+            order.discountAmount,
+            order.couponCode,
+            brandName
           )
         ),
       });
       onClearCart();
+      if (onOrderPlaced) {
+        await onOrderPlaced();
+      }
     } catch {
       setSubmitError('Network error while submitting your order. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleTrackOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTrackError(null);
+    setTrackedOrder(null);
+    if (!trackOrderNum.trim() || !trackEmail.trim()) {
+      setTrackError('Please enter both your Order Number and Email Address.');
+      return;
+    }
+    setTrackingBusy(true);
+    try {
+      const res = await fetch(
+        `/api/orders/track?orderNumber=${encodeURIComponent(trackOrderNum.trim())}&email=${encodeURIComponent(trackEmail.trim())}`
+      );
+      const data = (await res.json()) as { order?: Partial<OrderRecord>; error?: string };
+      if (!res.ok || !data.order) {
+        setTrackError(data.error || 'Order not found.');
+        return;
+      }
+      setTrackedOrder(data.order);
+    } catch {
+      setTrackError('Network error while looking up order.');
+    } finally {
+      setTrackingBusy(false);
     }
   };
 
@@ -159,6 +252,64 @@ export function CheckoutPage({
       // Clipboard may be unavailable in restricted contexts
     }
   };
+
+  const trackWidget = (
+    <section className="mt-12 rounded-2xl border border-[#EBDCE1] bg-white p-6 text-left">
+      <div className="flex items-center gap-2 text-[#76546A]">
+        <Search className="h-4 w-4" />
+        <h2 className="font-display text-2xl font-semibold text-[#30262B]">
+          Track Existing Order
+        </h2>
+      </div>
+      <p className="mt-1 text-xs text-[#5C4A54]">
+        Enter your order number (e.g. FK-123456) and checkout email to check crafting or dispatch progress.
+      </p>
+      <form onSubmit={handleTrackOrder} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <input
+          type="text"
+          value={trackOrderNum}
+          onChange={(e) => setTrackOrderNum(e.target.value)}
+          placeholder="Order Number (FK-...)"
+          aria-label="Order Number"
+          className="rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+        />
+        <input
+          type="email"
+          value={trackEmail}
+          onChange={(e) => setTrackEmail(e.target.value)}
+          placeholder="Order Email Address"
+          aria-label="Order Email Address"
+          className="rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+        />
+        <button
+          type="submit"
+          disabled={trackingBusy}
+          className="rounded-full bg-[#30262B] px-5 py-2 text-xs font-medium text-white hover:bg-[#493A41] disabled:opacity-60"
+        >
+          {trackingBusy ? 'Checking...' : 'Check Status'}
+        </button>
+      </form>
+      {trackError && (
+        <p className="mt-3 text-xs font-medium text-[#9E455B]">{trackError}</p>
+      )}
+      {trackedOrder && (
+        <div className="mt-4 rounded-xl border border-[#EBDCE1] bg-[#FFF9F3] p-4 text-xs text-[#30262B]">
+          <p className="font-semibold text-[#76546A]">
+            {trackedOrder.orderNumber} · Status: {trackedOrder.status}
+          </p>
+          {trackedOrder.trackingNumber && (
+            <p className="mt-1">
+              Tracking: {trackedOrder.trackingNumber}
+              {trackedOrder.courierName ? ` (${trackedOrder.courierName})` : ''}
+            </p>
+          )}
+          {trackedOrder.estimatedDelivery && (
+            <p className="mt-1">Estimated Delivery: {trackedOrder.estimatedDelivery}</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
 
   if (confirmation) {
     return (
@@ -205,6 +356,11 @@ export function CheckoutPage({
               <p className="text-xs text-[#5C4A54]">
                 Payment: {confirmation.paymentMethod}
               </p>
+              {confirmation.discountAmount > 0 && (
+                <p className="text-xs text-[#76546A]">
+                  Discount ({confirmation.couponCode}): -{formatPKR(confirmation.discountAmount)}
+                </p>
+              )}
               <p className="mt-2 text-base font-semibold tabular-nums text-[#30262B]">
                 Total Payable: {formatPKR(confirmation.total)}
               </p>
@@ -251,13 +407,14 @@ export function CheckoutPage({
             )}
           </div>
         </div>
+        {trackWidget}
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-20 text-center sm:px-6">
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
         <h1 className="font-display text-4xl font-semibold text-[#30262B]">
           Your Shopping Bag is Empty
         </h1>
@@ -271,6 +428,7 @@ export function CheckoutPage({
         >
           Browse Boutique
         </button>
+        {trackWidget}
       </div>
     );
   }
@@ -492,16 +650,56 @@ export function CheckoutPage({
               ))}
             </ul>
 
+            {/* Coupon Code Box */}
+            <div className="mt-4 border-t border-[#EBDCE1] pt-4">
+              <label
+                htmlFor="checkout-coupon"
+                className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+              >
+                <Tag className="h-3.5 w-3.5 text-[#76546A]" />
+                <span>Promo / Discount Code</span>
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="checkout-coupon"
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value)}
+                  placeholder="Enter code"
+                  className="flex-1 rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm uppercase text-[#30262B]"
+                />
+                <button
+                  type="button"
+                  disabled={applyingCoupon}
+                  onClick={handleApplyCoupon}
+                  className="rounded-xl bg-[#F5E6EA] px-4 py-2 text-xs font-semibold text-[#76546A] hover:bg-[#C58F9D] hover:text-white disabled:opacity-60"
+                >
+                  {applyingCoupon ? '...' : 'Apply'}
+                </button>
+              </div>
+              {couponFeedback && (
+                <p className="mt-1.5 text-xs text-[#76546A]">{couponFeedback}</p>
+              )}
+            </div>
+
             <div className="mt-4 space-y-2 border-t border-[#EBDCE1] pt-4 text-sm">
               <div className="flex justify-between text-[#5C4A54]">
                 <span>Subtotal</span>
-                <span className="tabular-nums font-medium text-[#30262B]">
+                <span className="font-medium tabular-nums text-[#30262B]">
                   {formatPKR(subtotal)}
                 </span>
               </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-[#76546A]">
+                  <span>Discount ({appliedCouponCode})</span>
+                  <span className="font-medium tabular-nums">
+                    -{formatPKR(discountAmount)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-[#5C4A54]">
                 <span>Delivery Charges</span>
-                <span className="tabular-nums font-medium text-[#30262B]">
+                <span className="font-medium tabular-nums text-[#30262B]">
                   {deliveryFee === 0 ? 'Free Shipping' : formatPKR(deliveryFee)}
                 </span>
               </div>
@@ -532,6 +730,8 @@ export function CheckoutPage({
           </div>
         </aside>
       </div>
+
+      {trackWidget}
     </div>
   );
 }

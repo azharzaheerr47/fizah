@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
-import type { PageRoute } from '../types/shop';
+import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
 import { BrandLogo } from './BrandLogo';
 
 interface NavbarProps {
   currentRoute: PageRoute;
   cartCount: number;
   wishlistCount: number;
+  settings?: WebsiteSettingsRecord | null;
   onNavigate: (route: PageRoute) => void;
   onOpenCart: () => void;
   onOpenSearch: () => void;
@@ -16,6 +17,7 @@ export function Navbar({
   currentRoute,
   cartCount,
   wishlistCount,
+  settings,
   onNavigate,
   onOpenCart,
   onOpenSearch,
@@ -71,15 +73,26 @@ export function Navbar({
     onNavigate(route);
   };
 
+  const announcement = settings?.storeAnnouncement?.trim();
+  const storePaused = settings && settings.storeAvailable === false;
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#EBDCE1] bg-[#FFF9F3]/95 backdrop-blur-sm">
+      {(announcement || storePaused) && (
+        <div className="bg-[#76546A] px-4 py-1.5 text-center text-xs font-medium text-white">
+          {storePaused
+            ? 'Our crochet studio is temporarily taking a short crafting pause — WhatsApp inquiries remain open.'
+            : announcement}
+        </div>
+      )}
+
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-6 sm:px-6 sm:py-3 lg:gap-8 lg:px-8">
         {/* Zone 1: Brand Wordmark + Emblem */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg text-[#30262B] hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A] lg:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#30262B] hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A] sm:h-10 sm:w-10 lg:hidden"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -87,12 +100,12 @@ export function Navbar({
           </button>
 
           <a
-            href="#home"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               handleLinkClick({ page: 'home' });
             }}
-            aria-label="FIZAH.KNITS Home"
+            aria-label={`${settings?.brandName || 'FIZAH.KNITS'} Home`}
             className="shrink-0"
           >
             <BrandLogo compact />
@@ -100,18 +113,18 @@ export function Navbar({
         </div>
 
         {/* Zone 2: Single-line Nav Links */}
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
+        <nav aria-label="Primary" className="hidden items-center gap-7 lg:flex">
           {navItems.map((item) => {
             const active = isNavActive(item.key);
             return (
               <a
                 key={item.key}
-                href={`#${item.key}`}
+                href={`/${item.key === 'home' ? '' : item.key}`}
                 onClick={(e) => {
                   e.preventDefault();
                   handleLinkClick(item.route);
                 }}
-                className={`relative py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative shrink-0 whitespace-nowrap py-1 text-sm font-medium transition-colors ${
                   active
                     ? 'text-[#76546A] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-full after:bg-[#C58F9D]'
                     : 'text-[#5C4A54] hover:text-[#30262B]'
@@ -124,11 +137,11 @@ export function Navbar({
         </nav>
 
         {/* Zone 3: Search, Wishlist, Shopping Bag */}
-        <div className="flex items-center gap-1 shrink-0 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-[#30262B] transition-colors hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#30262B] transition-colors hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A] sm:h-10 sm:w-10"
             aria-label="Search crochet pieces"
           >
             <Search className="h-[18px] w-[18px]" />
@@ -144,7 +157,7 @@ export function Navbar({
                 wishlistOnly: true,
               })
             }
-            className="relative inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-[#30262B] transition-colors hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A]"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[#30262B] transition-colors hover:bg-[#F5E6EA] focus-visible:outline-2 focus-visible:outline-[#76546A] sm:h-10 sm:w-10"
             aria-label={`Wishlist (${wishlistCount} saved)`}
           >
             <Heart className="h-[18px] w-[18px]" />
@@ -158,12 +171,12 @@ export function Navbar({
           <button
             type="button"
             onClick={onOpenCart}
-            className="inline-flex h-9 sm:h-10 items-center gap-1.5 sm:gap-2 rounded-full bg-[#76546A] px-2.5 text-sm font-medium text-white transition-colors hover:bg-[#5E4154] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#76546A] whitespace-nowrap shrink-0 sm:px-4"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#76546A] px-2.5 text-sm font-medium text-white transition-colors hover:bg-[#5E4154] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#76546A] sm:h-10 sm:gap-2 sm:px-4"
             aria-label={`Open shopping bag (${cartCount} items)`}
           >
             <ShoppingBag className="h-4 w-4" />
             <span className="hidden sm:inline">Bag</span>
-            <span className="tabular-nums text-xs font-semibold">({cartCount})</span>
+            <span className="text-xs font-semibold tabular-nums">({cartCount})</span>
           </button>
         </div>
       </div>

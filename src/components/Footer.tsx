@@ -1,17 +1,30 @@
 import { STORE_CONFIG } from '../config/store';
-import type { PageRoute } from '../types/shop';
+import type { CategoryRecord, PageRoute, WebsiteSettingsRecord } from '../types/shop';
 import { buildWhatsAppUrl } from '../utils/shopLogic';
 import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
+  categories?: CategoryRecord[];
+  settings?: WebsiteSettingsRecord | null;
   onNavigate: (route: PageRoute) => void;
 }
 
-export function Footer({ onNavigate }: FooterProps) {
+export function Footer({ categories, settings, onNavigate }: FooterProps) {
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
+  const tagline = settings?.tagline || STORE_CONFIG.tagline;
+  const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const waDisplay = settings?.whatsappDisplayNumber || STORE_CONFIG.whatsappDisplayNumber;
+  const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
+  const igUrl = settings?.instagramUrl || STORE_CONFIG.instagramUrl;
+  const studioEmail = settings?.contactEmail || STORE_CONFIG.studioEmail;
+  const studioLocation = settings?.studioLocation || STORE_CONFIG.studioLocation;
+
   const whatsappDirect = buildWhatsAppUrl(
-    STORE_CONFIG.whatsappBusinessNumber,
-    `Hello ${STORE_CONFIG.brandName}! I would love to inquire about a handmade crochet piece.`
+    waNumber,
+    `Hello ${brandName}! I would love to inquire about a handmade crochet piece.`
   );
+
+  const popularCats = (categories || []).filter((c) => c.visible).slice(0, 4);
 
   return (
     <footer className="border-t border-[#EBDCE1] bg-[#F5E6EA] text-[#30262B]">
@@ -70,7 +83,7 @@ export function Footer({ onNavigate }: FooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate({ page: 'admin' })}
+                  onClick={() => onNavigate({ page: 'admin', section: 'dashboard' })}
                   className="font-medium text-[#76546A] hover:underline"
                 >
                   Admin Studio
@@ -84,42 +97,46 @@ export function Footer({ onNavigate }: FooterProps) {
               Popular Categories
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'shop', category: 'bags', collection: 'all' })}
-                  className="text-[#30262B] hover:text-[#76546A]"
-                >
-                  Crochet Bags
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'shop', category: 'flowers', collection: 'all' })}
-                  className="text-[#30262B] hover:text-[#76546A]"
-                >
-                  Crochet Flowers
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'shop', category: 'sweaters', collection: 'all' })}
-                  className="text-[#30262B] hover:text-[#76546A]"
-                >
-                  Crochet Sweaters
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'shop', category: 'plushies', collection: 'all' })}
-                  className="text-[#30262B] hover:text-[#76546A]"
-                >
-                  Crochet Plushies
-                </button>
-              </li>
+              {popularCats.length > 0 ? (
+                popularCats.map((cat) => (
+                  <li key={cat.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({ page: 'shop', category: cat.id, collection: 'all' })
+                      }
+                      className="text-[#30262B] hover:text-[#76546A]"
+                    >
+                      {cat.name}
+                    </button>
+                  </li>
+                ))
+              ) : (
+                <>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({ page: 'shop', category: 'bags', collection: 'all' })
+                      }
+                      className="text-[#30262B] hover:text-[#76546A]"
+                    >
+                      Crochet Bags
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({ page: 'shop', category: 'flowers', collection: 'all' })
+                      }
+                      className="text-[#30262B] hover:text-[#76546A]"
+                    >
+                      Crochet Flowers
+                    </button>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
 
@@ -135,28 +152,28 @@ export function Footer({ onNavigate }: FooterProps) {
                   rel="noopener noreferrer"
                   className="hover:text-[#76546A]"
                 >
-                  WhatsApp: {STORE_CONFIG.whatsappDisplayNumber}
+                  WhatsApp: {waDisplay}
                 </a>
               </li>
               <li>
                 <a
-                  href={STORE_CONFIG.instagramUrl}
+                  href={igUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-[#76546A]"
                 >
-                  Instagram: {STORE_CONFIG.instagramHandle}
+                  Instagram: {igHandle}
                 </a>
               </li>
-              <li>Email: {STORE_CONFIG.studioEmail}</li>
-              <li>{STORE_CONFIG.studioLocation}</li>
+              <li>Email: {studioEmail}</li>
+              <li>{studioLocation}</li>
             </ul>
           </div>
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[#E3CBD2] pt-6 text-xs text-[#5C4A54] sm:flex-row sm:items-center">
           <p>
-            © {new Date().getFullYear()} {STORE_CONFIG.brandName} · {STORE_CONFIG.tagline}
+            © {new Date().getFullYear()} {brandName} · {tagline}
           </p>
           <p>Cash on Delivery &amp; Direct WhatsApp Ordering Available</p>
         </div>

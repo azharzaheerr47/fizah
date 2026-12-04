@@ -6,11 +6,23 @@ import type {
   CollectionId,
   Product,
   SortOption,
+  WebsiteSettingsRecord,
 } from '../types/shop';
 
 export function formatPKR(amount: number): string {
   const rounded = Math.max(0, Math.round(amount));
   return `PKR ${rounded.toLocaleString('en-PK')}`;
+}
+
+export function getEffectiveProductPrice(product: Product): number {
+  if (
+    typeof product.discountPrice === 'number' &&
+    product.discountPrice > 0 &&
+    product.discountPrice < product.price
+  ) {
+    return product.discountPrice;
+  }
+  return product.price;
 }
 
 export function buildCartItemKey(
@@ -36,12 +48,13 @@ export function addOrIncrementCartItem(
   const resolvedSize =
     selectedSize || (product.sizes && product.sizes[0]) || 'One Size';
   const key = buildCartItemKey(product.id, resolvedColorName, resolvedSize);
+  const unitPrice = getEffectiveProductPrice(product);
 
   const existingIndex = items.findIndex((item) => item.key === key);
   if (existingIndex >= 0) {
     return items.map((item, idx) =>
       idx === existingIndex
-        ? { ...item, quantity: item.quantity + safeQuantity }
+        ? { ...item, price: unitPrice, quantity: item.quantity + safeQuantity }
         : item
     );
   }
@@ -52,7 +65,7 @@ export function addOrIncrementCartItem(
       key,
       productId: product.id,
       name: product.name,
-      price: product.price,
+      price: unitPrice,
       selectedColor: resolvedColorName,
       selectedColorHex: resolvedColorHex,
       selectedSize: resolvedSize,
@@ -87,14 +100,32 @@ export function calculateCartSubtotal(items: CartItem[]): number {
   return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 }
 
-export function calculateDeliveryFee(subtotal: number): number {
-  if (subtotal <= 0) return 0;
-  if (subtotal >= STORE_CONFIG.freeShippingThreshold) return 0;
-  return STORE_CONFIG.standardDeliveryFee;
+export function calculateDeliveryFee(
+  subtotalAfterDiscount: number,
+  settings?: WebsiteSettingsRecord | null,
+  city?: string
+): number {
+  if (subtotalAfterDiscount <= 0) return 0;
+  const threshold = settings?.freeShippingThreshold ?? STORE_CONFIG.freeShippingThreshold;
+  if (subtotalAfterDiscount >= threshold) return 0;
+  if (settings && city && city.trim()) {
+    const normalized = city.trim().toLowerCase();
+    const matched = settings.cityDeliveryRates.find(
+      (c) => c.city.trim().toLowerCase() === normalized
+    );
+    if (matched) return matched.fee;
+  }
+  return settings?.standardDeliveryFee ?? STORE_CONFIG.standardDeliveryFee;
 }
 
-export function calculateOrderTotal(subtotal: number): number {
-  return subtotal + calculateDeliveryFee(subtotal);
+export function calculateOrderTotal(
+  subtotal: number,
+  discountAmount = 0,
+  settings?: WebsiteSettingsRecord | null,
+  city?: string
+): number {
+  const afterDiscount = Math.max(0, subtotal - Math.max(0, discountAmount));
+  return afterDiscount + calculateDeliveryFee(afterDiscount, settings, city);
 }
 
 export interface ProductFilterCriteria {
@@ -124,6 +155,7 @@ export function filterProducts(
   const q = searchQuery.trim().toLowerCase();
 
   const filtered = products.filter((p) => {
+    if (p.published === false) return false;
     if (category !== 'all' && p.category !== category) return false;
     if (collection !== 'all' && p.collection !== collection) return false;
     if (newOnly && !p.isNewArrival) return false;
@@ -134,8 +166,16 @@ export function filterProducts(
       const matchesShort = p.shortDescription.toLowerCase().includes(q);
       const matchesCat = p.categoryLabel.toLowerCase().includes(q);
       const matchesCol = p.collectionLabel.toLowerCase().includes(q);
+      const matchesTags = (p.tags || []).some((t) => t.toLowerCase().includes(q));
       const matchesColor = p.colors.some((c) => c.name.toLowerCase().includes(q));
-      if (!matchesName && !matchesShort && !matchesCat && !matchesCol && !matchesColor) {
+      if (
+        !matchesName &&
+        !matchesShort &&
+        !matchesCat &&
+        !matchesCol &&
+        !matchesTags &&
+        !matchesColor
+      ) {
         return false;
       }
     }
@@ -144,9 +184,9 @@ export function filterProducts(
 
   const sorted = [...filtered];
   if (sortBy === 'price-asc') {
-    sorted.sort((a, b) => a.price - b.price);
+    sorted.sort((a, b) => getEffectiveProductPrice(a) - getEffectiveProductPrice(b));
   } else if (sortBy === 'price-desc') {
-    sorted.sort((a, b) => b.price - a.price);
+    sorted.sort((a, b) => getEffectiveProductPrice(b) - getEffectiveProductPrice(a));
   } else if (sortBy === 'newest') {
     sorted.sort((a, b) => {
       if (a.isNewArrival && !b.isNewArrival) return -1;
@@ -195,10 +235,13 @@ export function buildWhatsAppOrderMessage(
   subtotal: number,
   deliveryFee: number,
   total: number,
-  customer?: Partial<CheckoutDetails>
+  customer?: Partial<CheckoutDetails>,
+  discountAmount = 0,
+  couponCode?: string,
+  brandName: string = STORE_CONFIG.brandName
 ): string {
   const lines: string[] = [
-    `Hello ${STORE_CONFIG.brandName}! I would like to place a handmade crochet order:`,
+    `Hello ${brandName}! I would like to place a handmade crochet order:`,
     '',
     '*Selected Pieces:*',
   ];
@@ -212,6 +255,11 @@ export function buildWhatsAppOrderMessage(
 
   lines.push('');
   lines.push(`Subtotal: ${formatPKR(subtotal)}`);
+  if (discountAmount > 0) {
+    lines.push(
+      `Discount${couponCode ? ` (${couponCode})` : ''}: -${formatPKR(discountAmount)}`
+    );
+  }
   lines.push(
     `Delivery: ${deliveryFee === 0 ? 'Free Shipping' : formatPKR(deliveryFee)}`
   );
@@ -247,5 +295,5 @@ export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
 
 export function generateOrderNumber(): string {
   const suffix = Math.floor(1000 + Math.random() * 9000);
-  return `LP-${suffix}`;
+  return `FK-${suffix}`;
 }

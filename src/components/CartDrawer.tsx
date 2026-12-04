@@ -1,6 +1,6 @@
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
-import type { CartItem, PageRoute } from '../types/shop';
+import type { CartItem, PageRoute, WebsiteSettingsRecord } from '../types/shop';
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppUrl,
@@ -14,6 +14,7 @@ import { ProductMedia } from './ProductMedia';
 interface CartDrawerProps {
   open: boolean;
   items: CartItem[];
+  settings?: WebsiteSettingsRecord | null;
   onClose: () => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemoveItem: (key: string) => void;
@@ -23,6 +24,7 @@ interface CartDrawerProps {
 export function CartDrawer({
   open,
   items,
+  settings,
   onClose,
   onUpdateQty,
   onRemoveItem,
@@ -31,16 +33,23 @@ export function CartDrawer({
   if (!open) return null;
 
   const subtotal = calculateCartSubtotal(items);
-  const deliveryFee = calculateDeliveryFee(subtotal);
-  const total = calculateOrderTotal(subtotal);
-  const remainingForFreeShipping = Math.max(
-    0,
-    STORE_CONFIG.freeShippingThreshold - subtotal
-  );
+  const deliveryFee = calculateDeliveryFee(subtotal, settings);
+  const total = calculateOrderTotal(subtotal, 0, settings);
+  const threshold = settings?.freeShippingThreshold ?? STORE_CONFIG.freeShippingThreshold;
+  const remainingForFreeShipping = Math.max(0, threshold - subtotal);
 
   const whatsappUrl = buildWhatsAppUrl(
-    STORE_CONFIG.whatsappBusinessNumber,
-    buildWhatsAppOrderMessage(items, subtotal, deliveryFee, total)
+    settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber,
+    buildWhatsAppOrderMessage(
+      items,
+      subtotal,
+      deliveryFee,
+      total,
+      undefined,
+      0,
+      undefined,
+      settings?.brandName || STORE_CONFIG.brandName
+    )
   );
 
   return (

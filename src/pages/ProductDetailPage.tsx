@@ -8,9 +8,10 @@ import {
   Plus,
   ShoppingBag,
   Sparkles,
+  Star,
 } from 'lucide-react';
-import type { PageRoute, Product } from '../types/shop';
-import { formatPKR } from '../utils/shopLogic';
+import type { PageRoute, Product, ReviewRecord } from '../types/shop';
+import { formatPKR, getEffectiveProductPrice } from '../utils/shopLogic';
 import { CrochetArtwork } from '../components/CrochetArtwork';
 import { ProductCard } from '../components/ProductCard';
 import { ProductMedia } from '../components/ProductMedia';
@@ -52,16 +53,45 @@ export function ProductDetailPage({
   const [activeGalleryIdx, setActiveGalleryIdx] = useState(0);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [reviewerName, setReviewerName] = useState('');
+  const [reviewerCity, setReviewerCity] = useState('');
+  const [reviewerEmail, setReviewerEmail] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewStatusMsg, setReviewStatusMsg] = useState<string | null>(null);
+  const [submittingReview, setSubmittingReview] = useState(false);
+
   useEffect(() => {
     setSelectedColorIdx(0);
     setSelectedSize(product.sizes?.[0] || 'One Size');
     setQuantity(1);
     setActiveGalleryIdx(0);
     setAddedFeedback(false);
+    setReviewStatusMsg(null);
+
+    let active = true;
+    fetch(`/api/reviews?productId=${encodeURIComponent(product.id)}`)
+      .then((res) => (res.ok ? res.json() : { reviews: [] }))
+      .then((data: { reviews?: ReviewRecord[] }) => {
+        if (active && Array.isArray(data.reviews)) {
+          setReviews(data.reviews);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors
+      });
+    return () => {
+      active = false;
+    };
   }, [product]);
 
   const activeColor = product.colors[selectedColorIdx] || product.colors[0];
   const isWishlisted = wishlistIds.includes(product.id);
+  const effectivePrice = getEffectiveProductPrice(product);
+  const hasDiscount = effectivePrice < product.price;
+  const stockQty = product.stockQty ?? 12;
+  const outOfStock = product.inStock === false || stockQty <= 0;
 
   const galleryViews: { id: string; label: string; type: 'photo' | 'artwork'; src?: string }[] = [];
   if (product.primaryImage) {
@@ -70,6 +100,18 @@ export function ProductDetailPage({
       label: 'Studio View',
       type: 'photo',
       src: product.primaryImage,
+    });
+  }
+  if (Array.isArray(product.galleryImages)) {
+    product.galleryImages.forEach((img, idx) => {
+      if (img.url && img.url !== product.primaryImage && img.url !== product.secondaryLifestyleImage) {
+        galleryViews.push({
+          id: `extra-${idx}`,
+          label: `Gallery View ${idx + 1}`,
+          type: 'photo',
+          src: img.url,
+        });
+      }
     });
   }
   galleryViews.push({
@@ -91,15 +133,56 @@ export function ProductDetailPage({
   const relatedProducts = allProducts
     .filter(
       (p) =>
+        p.published !== false &&
         p.id !== product.id &&
         (p.category === product.category || p.collection === product.collection)
     )
     .slice(0, 4);
 
   const handleAdd = () => {
+    if (outOfStock) return;
     onAddToCart(product, activeColor.name, selectedSize, quantity);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 1800);
+  };
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReviewStatusMsg(null);
+    if (!reviewerName.trim() || reviewComment.trim().length < 8) {
+      setReviewStatusMsg('Please provide your name and at least 8 characters in your review.');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: product.id,
+          customerName: reviewerName.trim(),
+          customerEmail: reviewerEmail.trim(),
+          city: reviewerCity.trim() || 'Pakistan',
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setReviewStatusMsg(data.error || 'Could not submit review.');
+        return;
+      }
+      setReviewerName('');
+      setReviewerCity('');
+      setReviewerEmail('');
+      setReviewRating(5);
+      setReviewComment('');
+      setReviewStatusMsg('Thank you! Your review has been sent to our studio for approval.');
+    } catch {
+      setReviewStatusMsg('Network error submitting your review.');
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   return (
@@ -195,7 +278,7 @@ export function ProductDetailPage({
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-medium uppercase tracking-wider text-[#76546A]">
-                {product.collectionLabel} · Handmade to Order
+                {product.collectionLabel} · {outOfStock ? 'Currently Sold Out' : 'Handmade to Order'}
               </p>
               <h1 className="mt-1.5 font-display text-3xl font-semibold text-[#30262B] sm:text-4xl">
                 {product.name}
@@ -215,9 +298,16 @@ export function ProductDetailPage({
             </button>
           </div>
 
-          <p className="mt-4 text-2xl font-semibold tabular-nums text-[#30262B]">
-            {formatPKR(product.price)}
-          </p>
+          <div className="mt-4 flex items-baseline gap-2.5">
+            <p className="text-2xl font-semibold tabular-nums text-[#30262B]">
+              {formatPKR(effectivePrice)}
+            </p>
+            {hasDiscount && (
+              <p className="text-base tabular-nums text-[#8A7580] line-through">
+                {formatPKR(product.price)}
+              </p>
+            )}
+          </div>
 
           <p className="mt-4 text-sm leading-relaxed text-[#5C4A54]">
             {product.description}
@@ -288,44 +378,58 @@ export function ProductDetailPage({
 
           {/* Quantity + Buttons */}
           <div className="mt-6 flex flex-col gap-3">
-            <div className="flex items-center gap-4">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
-                Quantity
-              </span>
-              <div className="inline-flex items-center rounded-full border border-[#DFD2D7] bg-[#FFF9F3]">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-l-full text-[#30262B] hover:bg-[#F5E6EA]"
-                  aria-label="Decrease quantity"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-8 text-center text-sm font-semibold tabular-nums text-[#30262B]">
-                  {quantity}
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                  Quantity
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => q + 1)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-r-full text-[#30262B] hover:bg-[#F5E6EA]"
-                  aria-label="Increase quantity"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
+                <div className="inline-flex items-center rounded-full border border-[#DFD2D7] bg-[#FFF9F3]">
+                  <button
+                    type="button"
+                    disabled={outOfStock}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-l-full text-[#30262B] hover:bg-[#F5E6EA] disabled:opacity-50"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="w-8 text-center text-sm font-semibold tabular-nums text-[#30262B]">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={outOfStock || quantity >= stockQty}
+                    onClick={() => setQuantity((q) => Math.min(stockQty, q + 1))}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-r-full text-[#30262B] hover:bg-[#F5E6EA] disabled:opacity-50"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
+              {!outOfStock && stockQty <= 5 && (
+                <span className="text-xs font-medium text-[#76546A] tabular-nums">
+                  Only {stockQty} ready
+                </span>
+              )}
             </div>
 
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
+                disabled={outOfStock}
                 onClick={handleAdd}
                 className={`inline-flex items-center justify-center gap-2 rounded-full py-3.5 text-sm font-medium text-white transition-colors ${
-                  addedFeedback
+                  outOfStock
+                    ? 'cursor-not-allowed bg-[#B8A5AD]'
+                    : addedFeedback
                     ? 'bg-[#C58F9D]'
                     : 'bg-[#76546A] hover:bg-[#5E4154]'
                 }`}
               >
-                {addedFeedback ? (
+                {outOfStock ? (
+                  <span>Out of Stock</span>
+                ) : addedFeedback ? (
                   <>
                     <Check className="h-4 w-4" />
                     <span>Added to Bag</span>
@@ -340,10 +444,11 @@ export function ProductDetailPage({
 
               <button
                 type="button"
+                disabled={outOfStock}
                 onClick={() =>
                   onBuyNow(product, activeColor.name, selectedSize, quantity)
                 }
-                className="inline-flex items-center justify-center rounded-full border border-[#30262B] bg-white py-3.5 text-sm font-medium text-[#30262B] transition-colors hover:bg-[#30262B] hover:text-white"
+                className="inline-flex items-center justify-center rounded-full border border-[#30262B] bg-white py-3.5 text-sm font-medium text-[#30262B] transition-colors hover:bg-[#30262B] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Buy Now
               </button>
@@ -375,6 +480,146 @@ export function ProductDetailPage({
           </div>
         </div>
       </div>
+
+      {/* Product Reviews & Write a Review */}
+      <section className="mt-16 border-t border-[#EBDCE1] pt-12">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <h2 className="font-display text-3xl font-semibold text-[#30262B]">
+              Customer Reviews ({reviews.length})
+            </h2>
+            {reviews.length === 0 ? (
+              <p className="mt-3 text-sm text-[#5C4A54]">
+                No published reviews for this piece yet. Share your experience if you have ordered it.
+              </p>
+            ) : (
+              <div className="mt-5 space-y-4">
+                {reviews.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="rounded-xl border border-[#EBDCE1] bg-white p-5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-[#30262B]">
+                          {rev.customerName} · <span className="font-normal text-[#5C4A54]">{rev.city}</span>
+                        </p>
+                        {rev.verifiedPurchase && (
+                          <p className="text-[11px] font-medium text-[#76546A]">Verified Customer</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-0.5 text-[#C58F9D]">
+                        {Array.from({ length: rev.rating }).map((_, idx) => (
+                          <Star key={idx} className="h-3.5 w-3.5 fill-current" />
+                        ))}
+                      </div>
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed text-[#30262B]">{rev.comment}</p>
+                    {rev.adminReply && (
+                      <p className="mt-3 rounded-lg bg-[#FFF9F3] p-3 text-xs text-[#76546A]">
+                        FIZAH.KNITS Reply: {rev.adminReply}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-[#EBDCE1] bg-white p-6 lg:col-span-5">
+            <h3 className="font-display text-2xl font-semibold text-[#30262B]">
+              Leave a Review
+            </h3>
+            <form onSubmit={handleReviewSubmit} className="mt-4 space-y-3.5">
+              {reviewStatusMsg && (
+                <div className="rounded-xl border border-[#C58F9D] bg-[#F5E6EA] px-3.5 py-2.5 text-xs text-[#30262B]">
+                  {reviewStatusMsg}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="rev-name" className="block text-xs font-medium text-[#5C4A54]">
+                    Your Name *
+                  </label>
+                  <input
+                    id="rev-name"
+                    type="text"
+                    value={reviewerName}
+                    onChange={(e) => setReviewerName(e.target.value)}
+                    required
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm text-[#30262B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rev-city" className="block text-xs font-medium text-[#5C4A54]">
+                    City
+                  </label>
+                  <input
+                    id="rev-city"
+                    type="text"
+                    value={reviewerCity}
+                    onChange={(e) => setReviewerCity(e.target.value)}
+                    placeholder="Lahore"
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm text-[#30262B]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="rev-email" className="block text-xs font-medium text-[#5C4A54]">
+                    Email (optional)
+                  </label>
+                  <input
+                    id="rev-email"
+                    type="email"
+                    value={reviewerEmail}
+                    onChange={(e) => setReviewerEmail(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm text-[#30262B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rev-rating" className="block text-xs font-medium text-[#5C4A54]">
+                    Rating
+                  </label>
+                  <select
+                    id="rev-rating"
+                    value={reviewRating}
+                    onChange={(e) => setReviewRating(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm text-[#30262B]"
+                  >
+                    <option value={5}>5 Stars — Loved it</option>
+                    <option value={4}>4 Stars — Lovely</option>
+                    <option value={3}>3 Stars — Good</option>
+                    <option value={2}>2 Stars — Fair</option>
+                    <option value={1}>1 Star — Needs improvement</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="rev-comment" className="block text-xs font-medium text-[#5C4A54]">
+                  Review *
+                </label>
+                <textarea
+                  id="rev-comment"
+                  rows={3}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  required
+                  placeholder="Share stitch quality, softness, or sizing notes..."
+                  className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm text-[#30262B]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="w-full rounded-full bg-[#76546A] py-2.5 text-xs font-medium text-white hover:bg-[#5E4154] disabled:opacity-60"
+              >
+                {submittingReview ? 'Submitting...' : 'Submit Review'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
 
       {/* Related Products */}
       {relatedProducts.length > 0 && (

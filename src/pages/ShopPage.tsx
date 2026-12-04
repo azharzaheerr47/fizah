@@ -2,7 +2,9 @@ import { Heart, Search, X } from 'lucide-react';
 import { FEATURED_CATEGORIES, TRENDING_COLLECTIONS } from '../data/products';
 import type {
   CategoryId,
+  CategoryRecord,
   CollectionId,
+  CollectionRecord,
   PageRoute,
   Product,
   SortOption,
@@ -12,6 +14,8 @@ import { ProductCard } from '../components/ProductCard';
 
 interface ShopPageProps {
   products: Product[];
+  categories?: CategoryRecord[];
+  collections?: CollectionRecord[];
   selectedCategory: CategoryId | 'all';
   selectedCollection: CollectionId | 'all';
   newOnly: boolean;
@@ -32,6 +36,8 @@ interface ShopPageProps {
 
 export function ShopPage({
   products,
+  categories,
+  collections,
   selectedCategory,
   selectedCollection,
   newOnly,
@@ -49,7 +55,28 @@ export function ShopPage({
   onNavigate,
   onAddToCart,
 }: ShopPageProps) {
-  const filtered = filterProducts(products, {
+  const publishedProducts = products.filter((p) => p.published !== false);
+
+  const visibleCategories =
+    categories && categories.length > 0
+      ? categories.filter((c) => c.visible)
+      : FEATURED_CATEGORIES.map((c) => ({ id: c.id, name: c.name }));
+
+  const rawCollections =
+    collections && collections.length > 0
+      ? collections.filter((c) => c.visible)
+      : TRENDING_COLLECTIONS.map((c) => ({
+          id: c.id,
+          name: c.name,
+          description: c.description,
+        }));
+
+  // Filter out empty collections so zero-item tabs never render
+  const activeCollections = rawCollections.filter((col) =>
+    publishedProducts.some((p) => p.collection === col.id)
+  );
+
+  const filtered = filterProducts(publishedProducts, {
     category: selectedCategory,
     collection: selectedCollection,
     newOnly,
@@ -59,9 +86,7 @@ export function ShopPage({
     sortBy,
   });
 
-  const activeCollectionInfo = TRENDING_COLLECTIONS.find(
-    (c) => c.id === selectedCollection
-  );
+  const activeCollectionInfo = rawCollections.find((c) => c.id === selectedCollection);
 
   const resetAllFilters = () => {
     onCategoryChange('all');
@@ -104,14 +129,14 @@ export function ShopPage({
             </p>
           </div>
 
-          <p className="text-sm font-medium text-[#5C4A54] tabular-nums shrink-0">
+          <p className="shrink-0 text-sm font-medium tabular-nums text-[#5C4A54]">
             Showing {filtered.length} {filtered.length === 1 ? 'design' : 'designs'}
           </p>
         </div>
 
         {/* Search + Sort Controls */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 max-w-md">
+          <div className="relative max-w-md flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#76546A]" />
             <label htmlFor="shop-filter-search" className="sr-only">
               Filter products by name, color, or category
@@ -131,7 +156,7 @@ export function ShopPage({
               type="button"
               onClick={() => onNewOnlyChange(!newOnly)}
               aria-pressed={newOnly}
-              className={`rounded-full border px-4 py-2 text-xs font-medium whitespace-nowrap ${
+              className={`whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium ${
                 newOnly
                   ? 'border-[#76546A] bg-[#76546A] text-white'
                   : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
@@ -144,7 +169,7 @@ export function ShopPage({
               type="button"
               onClick={() => onWishlistOnlyChange(!wishlistOnly)}
               aria-pressed={wishlistOnly}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium ${
                 wishlistOnly
                   ? 'border-[#76546A] bg-[#76546A] text-white'
                   : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
@@ -181,7 +206,7 @@ export function ShopPage({
           <button
             type="button"
             onClick={() => onCollectionChange('all')}
-            className={`rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium ${
               selectedCollection === 'all'
                 ? 'bg-[#30262B] text-white'
                 : 'bg-[#F5E6EA] text-[#30262B] hover:bg-[#EBD3DA]'
@@ -189,7 +214,7 @@ export function ShopPage({
           >
             All Collections
           </button>
-          {TRENDING_COLLECTIONS.map((col) => (
+          {activeCollections.map((col) => (
             <button
               key={col.id}
               type="button"
@@ -197,7 +222,7 @@ export function ShopPage({
                 onCollectionChange(col.id);
                 onCategoryChange('all');
               }}
-              className={`rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+              className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium ${
                 selectedCollection === col.id
                   ? 'bg-[#76546A] text-white'
                   : 'bg-[#F5E6EA] text-[#30262B] hover:bg-[#EBD3DA]'
@@ -218,7 +243,7 @@ export function ShopPage({
           <button
             type="button"
             onClick={() => onCategoryChange('all')}
-            className={`rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+            className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium ${
               selectedCategory === 'all'
                 ? 'border-[#C58F9D] bg-[#C58F9D] text-white'
                 : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
@@ -226,7 +251,7 @@ export function ShopPage({
           >
             All Categories
           </button>
-          {FEATURED_CATEGORIES.map((cat) => (
+          {visibleCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -234,7 +259,7 @@ export function ShopPage({
                 onCategoryChange(cat.id);
                 onCollectionChange('all');
               }}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+              className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium ${
                 selectedCategory === cat.id
                   ? 'border-[#C58F9D] bg-[#C58F9D] text-white'
                   : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'

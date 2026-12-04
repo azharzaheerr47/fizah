@@ -7,12 +7,21 @@ import {
   LAVENDER_CARDIGAN_IMAGE,
   SAMPLE_REVIEWS,
 } from '../data/products';
-import type { PageRoute, Product } from '../types/shop';
+import type {
+  CategoryRecord,
+  PageRoute,
+  Product,
+  ReviewRecord,
+  WebsiteSettingsRecord,
+} from '../types/shop';
 import { ProductCard } from '../components/ProductCard';
 import { ProductMedia } from '../components/ProductMedia';
 
 interface HomePageProps {
   products: Product[];
+  categories?: CategoryRecord[];
+  reviews?: ReviewRecord[];
+  settings?: WebsiteSettingsRecord | null;
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
   onNavigate: (route: PageRoute) => void;
@@ -21,34 +30,82 @@ interface HomePageProps {
 
 export function HomePage({
   products,
+  categories,
+  reviews,
+  settings,
   wishlistIds,
   onToggleWishlist,
   onNavigate,
   onAddToCart,
 }: HomePageProps) {
-  const bestSellers = products.filter((p) => p.isBestSeller).slice(0, 8);
-  const newArrivals = products.filter((p) => p.isNewArrival).slice(0, 4);
+  const publishedProducts = products.filter((p) => p.published !== false);
+  const bestSellers = publishedProducts.filter((p) => p.isBestSeller).slice(0, 8);
+  const newArrivals = publishedProducts.filter((p) => p.isNewArrival).slice(0, 4);
+
+  const visibleCategories =
+    categories && categories.length > 0
+      ? categories.filter((c) => c.visible)
+      : FEATURED_CATEGORIES.map((c) => ({
+          id: c.id,
+          slug: c.id,
+          name: c.name,
+          subtitle: c.subtitle,
+          motif: c.motif,
+          accentHex: c.accentHex,
+          image: c.image,
+          visible: true,
+          sortOrder: 0,
+        }));
+
+  const hp = settings?.homepageContent;
+  const heroEyebrow = hp?.heroEyebrow || `${STORE_CONFIG.brandName} · ${STORE_CONFIG.tagline}`;
+  const heroHeading = hp?.heroHeading || 'Little Stitches, Big Warmth.';
+  const heroDescription =
+    hp?.heroDescription ||
+    'Handcrafted crochet bags, everlasting pastel blooms, heirloom cardigans, and gentle keepsakes stitched slowly with love.';
+  const heroImage = hp?.heroImage || HERO_IMAGE;
+  const brandStoryEyebrow = hp?.brandStoryEyebrow || 'Our Craftsmanship';
+  const brandStoryHeading = hp?.brandStoryHeading || 'Every Stitch Tells a Story.';
+  const brandStoryBody1 =
+    hp?.brandStoryBody1 ||
+    `Unlike machine-knitted fast fashion, true crochet can only be made by human hands. Every loop of yarn at ${STORE_CONFIG.brandName} is pulled, tensioned, and shaped one stitch at a time—taking anywhere from three hours for a dainty bow to thirty hours for an heirloom cardigan.`;
+  const brandStoryBody2 =
+    hp?.brandStoryBody2 ||
+    'Because each piece is made to order in soft combed cotton and cloud-soft blends, no two creations are ever completely identical—each carries its own gentle character made just for you.';
+  const brandStoryImage = hp?.brandStoryImage || LAVENDER_CARDIGAN_IMAGE;
+  const galleryTiles =
+    hp?.instagramGallery && hp.instagramGallery.length > 0
+      ? hp.instagramGallery
+      : INSTAGRAM_GALLERY;
+
+  const approvedReviews = (reviews || []).filter((r) => r.status === 'APPROVED').slice(0, 3);
+  const showingSampleReviews = approvedReviews.length === 0;
 
   return (
     <div>
       {/* 1. HERO SECTION */}
       <section className="border-b border-[#EBDCE1] bg-[#FFF9F3]">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-stretch lg:grid-cols-12">
-          <div className="flex flex-col justify-center px-4 py-12 sm:px-6 md:py-16 lg:col-span-5 lg:py-20 lg:pr-10 lg:pl-8">
+          <div className="flex flex-col justify-center px-4 py-12 sm:px-6 md:py-16 lg:col-span-5 lg:py-20 lg:pl-8 lg:pr-10">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#76546A]">
-              {STORE_CONFIG.brandName} · {STORE_CONFIG.tagline}
+              {heroEyebrow}
             </p>
+            {hp?.heroBannerText && (
+              <p className="mt-2 inline-block self-start rounded-md bg-[#F5E6EA] px-3 py-1 text-xs font-medium text-[#76546A]">
+                {hp.heroBannerText}
+              </p>
+            )}
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.08] tracking-tight text-[#30262B] [text-wrap:balance] sm:text-5xl lg:text-[3.5rem]">
-              Little Stitches, Big Warmth.
+              {heroHeading}
             </h1>
             <p className="mt-5 max-w-md text-base leading-relaxed text-[#5C4A54]">
-              Handcrafted crochet bags, everlasting pastel blooms, heirloom cardigans, and gentle keepsakes stitched slowly with love.
+              {heroDescription}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <button
                 type="button"
                 onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-                className="inline-flex items-center gap-2 rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154] whitespace-nowrap"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
               >
                 <span>Explore Collection</span>
                 <ArrowRight className="h-4 w-4" />
@@ -58,7 +115,7 @@ export function HomePage({
                 onClick={() =>
                   onNavigate({ page: 'shop', category: 'all', collection: 'all', newOnly: true })
                 }
-                className="inline-flex items-center rounded-full border border-[#C58F9D] bg-white px-6 py-3 text-sm font-medium text-[#30262B] transition-colors hover:bg-[#F5E6EA] whitespace-nowrap"
+                className="inline-flex items-center whitespace-nowrap rounded-full border border-[#C58F9D] bg-white px-6 py-3 text-sm font-medium text-[#30262B] transition-colors hover:bg-[#F5E6EA]"
               >
                 Shop New Arrivals
               </button>
@@ -67,7 +124,7 @@ export function HomePage({
 
           <div className="relative min-h-[280px] bg-[#F5E6EA] sm:min-h-[380px] lg:col-span-7 lg:min-h-[540px]">
             <img
-              src={HERO_IMAGE}
+              src={heroImage}
               alt="FIZAH.KNITS handmade crochet daisy tote bag, pastel tulip bouquet, and lavender granny square cardigan"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
@@ -90,7 +147,7 @@ export function HomePage({
           <button
             type="button"
             onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#76546A] hover:underline self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[#76546A] hover:underline sm:self-auto"
           >
             <span>Browse Full Catalogue</span>
             <ArrowRight className="h-4 w-4" />
@@ -98,7 +155,7 @@ export function HomePage({
         </div>
 
         <div className="mt-8 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-          {FEATURED_CATEGORIES.map((cat) => (
+          {visibleCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -116,7 +173,7 @@ export function HomePage({
                 />
               </div>
               <div className="p-4">
-                <h3 className="font-display text-xl font-semibold text-[#30262B] group-hover:text-[#76546A] transition-colors">
+                <h3 className="font-display text-xl font-semibold text-[#30262B] transition-colors group-hover:text-[#76546A]">
                   {cat.name}
                 </h3>
                 <p className="mt-1 line-clamp-2 text-xs text-[#5C4A54]">
@@ -143,9 +200,9 @@ export function HomePage({
             <button
               type="button"
               onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#76546A] hover:underline self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[#76546A] hover:underline sm:self-auto"
             >
-              <span>Shop All {products.length} Designs</span>
+              <span>Shop All {publishedProducts.length} Designs</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -210,7 +267,7 @@ export function HomePage({
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-stretch lg:grid-cols-12">
           <div className="min-h-[280px] bg-[#F5E6EA] lg:col-span-6">
             <img
-              src={LAVENDER_CARDIGAN_IMAGE}
+              src={brandStoryImage}
               alt="Handcrafted lavender granny square crochet cardigan hanging in natural light"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
@@ -218,16 +275,16 @@ export function HomePage({
           </div>
           <div className="flex flex-col justify-center px-6 py-12 sm:px-10 lg:col-span-6 lg:px-14 lg:py-16">
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
-              Our Craftsmanship
+              {brandStoryEyebrow}
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold text-[#30262B] [text-wrap:balance] sm:text-4xl">
-              Every Stitch Tells a Story.
+              {brandStoryHeading}
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
-              Unlike machine-knitted fast fashion, true crochet can only be made by human hands. Every loop of yarn at {STORE_CONFIG.brandName} is pulled, tensioned, and shaped one stitch at a time—taking anywhere from three hours for a dainty bow to thirty hours for an heirloom cardigan.
+              {brandStoryBody1}
             </p>
             <p className="mt-3 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
-              Because each piece is made to order in soft combed cotton and cloud-soft blends, no two creations are ever completely identical—each carries its own gentle character made just for you.
+              {brandStoryBody2}
             </p>
             <div className="mt-7">
               <button
@@ -254,38 +311,72 @@ export function HomePage({
               Loved in Everyday Wardrobes
             </h2>
           </div>
-          <p className="text-xs text-[#76546A]">
-            Sample customer reviews (demonstration content until verified reviews are added)
-          </p>
+          {showingSampleReviews && (
+            <p className="text-xs text-[#76546A]">
+              Sample customer reviews (demonstration content until verified reviews are approved)
+            </p>
+          )}
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {SAMPLE_REVIEWS.map((review) => (
-            <blockquote
-              key={review.id}
-              className="flex flex-col justify-between rounded-xl border border-[#EBDCE1] bg-white p-6"
-            >
-              <div>
-                <div
-                  className="flex items-center gap-1 text-[#C58F9D]"
-                  aria-label={`${review.rating} out of 5 stars`}
+          {showingSampleReviews
+            ? SAMPLE_REVIEWS.map((review) => (
+                <blockquote
+                  key={review.id}
+                  className="flex flex-col justify-between rounded-xl border border-[#EBDCE1] bg-white p-6"
                 >
-                  {Array.from({ length: review.rating }).map((_, idx) => (
-                    <Star key={idx} className="h-4 w-4 fill-current" />
-                  ))}
-                </div>
-                <p className="mt-4 text-sm leading-relaxed text-[#30262B]">
-                  &ldquo;{review.comment}&rdquo;
-                </p>
-              </div>
-              <footer className="mt-6 border-t border-[#F5E6EA] pt-4 text-xs text-[#5C4A54]">
-                <p className="font-semibold text-[#30262B]">
-                  {review.customerName} · {review.city}
-                </p>
-                <p className="mt-0.5">{review.productPurchased} (Sample Review)</p>
-              </footer>
-            </blockquote>
-          ))}
+                  <div>
+                    <div
+                      className="flex items-center gap-1 text-[#C58F9D]"
+                      aria-label={`${review.rating} out of 5 stars`}
+                    >
+                      {Array.from({ length: review.rating }).map((_, idx) => (
+                        <Star key={idx} className="h-4 w-4 fill-current" />
+                      ))}
+                    </div>
+                    <p className="mt-4 text-sm leading-relaxed text-[#30262B]">
+                      &ldquo;{review.comment}&rdquo;
+                    </p>
+                  </div>
+                  <footer className="mt-6 border-t border-[#F5E6EA] pt-4 text-xs text-[#5C4A54]">
+                    <p className="font-semibold text-[#30262B]">
+                      {review.customerName} · {review.city}
+                    </p>
+                    <p className="mt-0.5">{review.productPurchased} (Sample Review)</p>
+                  </footer>
+                </blockquote>
+              ))
+            : approvedReviews.map((review) => (
+                <blockquote
+                  key={review.id}
+                  className="flex flex-col justify-between rounded-xl border border-[#EBDCE1] bg-white p-6"
+                >
+                  <div>
+                    <div
+                      className="flex items-center gap-1 text-[#C58F9D]"
+                      aria-label={`${review.rating} out of 5 stars`}
+                    >
+                      {Array.from({ length: review.rating }).map((_, idx) => (
+                        <Star key={idx} className="h-4 w-4 fill-current" />
+                      ))}
+                    </div>
+                    <p className="mt-4 text-sm leading-relaxed text-[#30262B]">
+                      &ldquo;{review.comment}&rdquo;
+                    </p>
+                    {review.adminReply && (
+                      <p className="mt-3 rounded-lg bg-[#FFF9F3] p-2.5 text-xs text-[#76546A]">
+                        Studio Reply: {review.adminReply}
+                      </p>
+                    )}
+                  </div>
+                  <footer className="mt-6 border-t border-[#F5E6EA] pt-4 text-xs text-[#5C4A54]">
+                    <p className="font-semibold text-[#30262B]">
+                      {review.customerName} · {review.city}
+                    </p>
+                    <p className="mt-0.5">{review.productName}</p>
+                  </footer>
+                </blockquote>
+              ))}
         </div>
       </section>
 
@@ -302,18 +393,18 @@ export function HomePage({
               </h2>
             </div>
             <a
-              href={STORE_CONFIG.instagramUrl}
+              href={settings?.instagramUrl || STORE_CONFIG.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-full border border-[#C58F9D] bg-white px-5 py-2.5 text-xs font-medium text-[#30262B] transition-colors hover:border-[#76546A] hover:text-[#76546A]"
             >
               <Instagram className="h-4 w-4" />
-              <span>Follow {STORE_CONFIG.instagramHandle}</span>
+              <span>Follow {settings?.instagramHandle || STORE_CONFIG.instagramHandle}</span>
             </a>
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            {INSTAGRAM_GALLERY.map((tile) => (
+            {galleryTiles.map((tile) => (
               <button
                 key={tile.id}
                 type="button"

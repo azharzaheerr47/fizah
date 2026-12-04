@@ -5,9 +5,10 @@ import {
   HERO_IMAGE,
   TULIP_BOUQUET_IMAGE,
 } from '../data/products';
-import type { PageRoute } from '../types/shop';
+import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
 
 interface AboutPageProps {
+  settings?: WebsiteSettingsRecord | null;
   onNavigate: (route: PageRoute) => void;
 }
 
@@ -34,28 +35,39 @@ const PROCESS_STEPS = [
   },
 ];
 
-export function AboutPage({ onNavigate }: AboutPageProps) {
+export function AboutPage({ settings, onNavigate }: AboutPageProps) {
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
+  const hp = settings?.homepageContent;
+  const aboutHeading = hp?.aboutHeading || 'Softness Woven Slowly in an Impatient World.';
+  const aboutBody1 =
+    hp?.aboutBody1 ||
+    `${brandName} began around a sunlit wooden table with three skeins of pastel yarn, a single crochet hook, and a wish to create everyday treasures that feel deeply personal.`;
+  const aboutBody2 =
+    hp?.aboutBody2 ||
+    'What started as handmade daisy totes and crocheted tulip gifts for close friends grew into an independent crochet boutique celebrating slow craft, gentle color palettes, and pieces meant to be kept for years.';
+  const heroImage = hp?.heroImage || HERO_IMAGE;
+
   return (
     <div>
       <section className="border-b border-[#EBDCE1] bg-[#F5E6EA]/70">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-6">
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
-              About {STORE_CONFIG.brandName}
+              About {brandName}
             </p>
             <h1 className="mt-2 font-display text-4xl font-semibold leading-tight text-[#30262B] [text-wrap:balance] sm:text-5xl">
-              Softness Woven Slowly in an Impatient World.
+              {aboutHeading}
             </h1>
             <p className="mt-5 text-base leading-relaxed text-[#5C4A54]">
-              {STORE_CONFIG.brandName} began around a sunlit wooden table with three skeins of pastel yarn, a single crochet hook, and a wish to create everyday treasures that feel deeply personal.
+              {aboutBody1}
             </p>
             <p className="mt-3 text-base leading-relaxed text-[#5C4A54]">
-              What started as handmade daisy totes and crocheted tulip gifts for close friends grew into an independent crochet boutique celebrating slow craft, gentle color palettes, and pieces meant to be kept for years.
+              {aboutBody2}
             </p>
           </div>
           <div className="overflow-hidden rounded-2xl border border-[#EBDCE1] bg-[#F5E6EA] lg:col-span-6">
             <img
-              src={HERO_IMAGE}
+              src={heroImage}
               alt="Handmade pastel crochet tote, tulips, and cardigan in FIZAH.KNITS studio"
               referrerPolicy="no-referrer"
               className="aspect-[16/10] w-full object-cover"

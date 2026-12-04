@@ -5,9 +5,15 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Sparkles,
 } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
+import type { WebsiteSettingsRecord } from '../types/shop';
 import { buildWhatsAppUrl } from '../utils/shopLogic';
+
+interface ContactPageProps {
+  settings?: WebsiteSettingsRecord | null;
+}
 
 interface ContactFormState {
   name: string;
@@ -16,7 +22,22 @@ interface ContactFormState {
   message: string;
 }
 
-export function ContactPage() {
+interface CustomOrderFormState {
+  customerName: string;
+  phone: string;
+  email: string;
+  productIdea: string;
+  preferredColor: string;
+  preferredSize: string;
+  budget: string;
+  referenceImageUrl: string;
+  instructions: string;
+}
+
+export function ContactPage({ settings }: ContactPageProps) {
+  const [mode, setMode] = useState<'inquiry' | 'custom'>('custom');
+
+  // General Inquiry state
   const [form, setForm] = useState<ContactFormState>({
     name: '',
     email: '',
@@ -28,9 +49,33 @@ export function ContactPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  // Custom Order Request state
+  const [customForm, setCustomForm] = useState<CustomOrderFormState>({
+    customerName: '',
+    phone: '',
+    email: '',
+    productIdea: '',
+    preferredColor: '',
+    preferredSize: '',
+    budget: '',
+    referenceImageUrl: '',
+    instructions: '',
+  });
+  const [customResultNum, setCustomResultNum] = useState<string | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [submittingCustom, setSubmittingCustom] = useState(false);
+
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
+  const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const waDisplay = settings?.whatsappDisplayNumber || STORE_CONFIG.whatsappDisplayNumber;
+  const igUrl = settings?.instagramUrl || STORE_CONFIG.instagramUrl;
+  const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
+  const studioEmail = settings?.contactEmail || STORE_CONFIG.studioEmail;
+  const studioLocation = settings?.studioLocation || STORE_CONFIG.studioLocation;
+
   const whatsappInquiryUrl = buildWhatsAppUrl(
-    STORE_CONFIG.whatsappBusinessNumber,
-    `Hello ${STORE_CONFIG.brandName}! I have a question / custom crochet request.`
+    waNumber,
+    `Hello ${brandName}! I have a question / custom crochet request.`
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -61,7 +106,6 @@ export function ContactPage() {
       const data = (await response.json()) as { error?: string };
       if (!response.ok) {
         setServerError(data.error || 'Could not send message. Please try again.');
-        setSubmitting(false);
         return;
       }
       setSubmitted(true);
@@ -69,6 +113,32 @@ export function ContactPage() {
       setServerError('Network error while sending message.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCustomSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCustomError(null);
+    setSubmittingCustom(true);
+    try {
+      const res = await fetch('/api/custom-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customForm),
+      });
+      const data = (await res.json()) as {
+        customOrder?: { requestNumber: string };
+        error?: string;
+      };
+      if (!res.ok || !data.customOrder) {
+        setCustomError(data.error || 'Could not submit your custom order request.');
+        return;
+      }
+      setCustomResultNum(data.customOrder.requestNumber);
+    } catch {
+      setCustomError('Network error while submitting custom order.');
+    } finally {
+      setSubmittingCustom(false);
     }
   };
 
@@ -82,13 +152,219 @@ export function ContactPage() {
           Custom Orders &amp; Studio Inquiries
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
-          Dreaming of a cardigan in a bespoke shade, a bridal bouquet keepsake, or a custom amigurumi gift? Write to us below or message our WhatsApp studio directly.
+          Dreaming of a cardigan in a bespoke shade, a bridal bouquet keepsake, or a custom amigurumi gift? Submit a bespoke crochet request below or message our WhatsApp studio directly.
         </p>
       </div>
 
-      <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12">
+      <div className="mt-8 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setMode('custom')}
+          className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium ${
+            mode === 'custom'
+              ? 'bg-[#76546A] text-white'
+              : 'border border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>Request Custom Crochet Order</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('inquiry')}
+          className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium ${
+            mode === 'inquiry'
+              ? 'bg-[#76546A] text-white'
+              : 'border border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
+          }`}
+        >
+          <Mail className="h-3.5 w-3.5" />
+          <span>General Studio Inquiry</span>
+        </button>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12">
         <div className="rounded-2xl border border-[#EBDCE1] bg-white p-6 sm:p-8 lg:col-span-7">
-          {submitted ? (
+          {mode === 'custom' ? (
+            customResultNum ? (
+              <div className="py-10 text-center">
+                <CheckCircle2 className="mx-auto h-10 w-10 text-[#76546A]" />
+                <h2 className="mt-4 font-display text-3xl font-semibold text-[#30262B]">
+                  Custom Request Logged ({customResultNum})
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-sm text-[#5C4A54]">
+                  Thank you, {customForm.customerName}! Our studio will review your custom crochet idea and reach out on {customForm.phone} or {customForm.email} with yarn options and a quote.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomResultNum(null);
+                    setCustomForm({
+                      customerName: '',
+                      phone: '',
+                      email: '',
+                      productIdea: '',
+                      preferredColor: '',
+                      preferredSize: '',
+                      budget: '',
+                      referenceImageUrl: '',
+                      instructions: '',
+                    });
+                  }}
+                  className="mt-6 rounded-full border border-[#C58F9D] px-6 py-2.5 text-sm font-medium text-[#30262B] hover:bg-[#F5E6EA]"
+                >
+                  Submit Another Custom Idea
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleCustomSubmit} noValidate className="space-y-4">
+                <h2 className="font-display text-2xl font-semibold text-[#30262B]">
+                  Bespoke Crochet Commission
+                </h2>
+                {customError && (
+                  <div className="rounded-xl border border-[#C58F9D] bg-[#F5E6EA] px-4 py-3 text-xs text-[#30262B]">
+                    {customError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="custom-name" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Your Name *
+                    </label>
+                    <input
+                      id="custom-name"
+                      type="text"
+                      value={customForm.customerName}
+                      onChange={(e) => setCustomForm({ ...customForm, customerName: e.target.value })}
+                      placeholder="e.g. Zoya Tariq"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="custom-phone" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Phone / WhatsApp *
+                    </label>
+                    <input
+                      id="custom-phone"
+                      type="tel"
+                      value={customForm.phone}
+                      onChange={(e) => setCustomForm({ ...customForm, phone: e.target.value })}
+                      placeholder="0300 1234567"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="custom-email" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Email Address *
+                    </label>
+                    <input
+                      id="custom-email"
+                      type="email"
+                      value={customForm.email}
+                      onChange={(e) => setCustomForm({ ...customForm, email: e.target.value })}
+                      placeholder="you@example.com"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="custom-idea" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Design / Piece Idea *
+                    </label>
+                    <input
+                      id="custom-idea"
+                      type="text"
+                      value={customForm.productIdea}
+                      onChange={(e) => setCustomForm({ ...customForm, productIdea: e.target.value })}
+                      placeholder="e.g. Pastel Granny Square Tote"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="custom-color" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Yarn Palette
+                    </label>
+                    <input
+                      id="custom-color"
+                      type="text"
+                      value={customForm.preferredColor}
+                      onChange={(e) => setCustomForm({ ...customForm, preferredColor: e.target.value })}
+                      placeholder="Dusty Rose & Cream"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="custom-size" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Size / Stems
+                    </label>
+                    <input
+                      id="custom-size"
+                      type="text"
+                      value={customForm.preferredSize}
+                      onChange={(e) => setCustomForm({ ...customForm, preferredSize: e.target.value })}
+                      placeholder="Medium / 9 stems"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="custom-budget" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                      Target Budget (PKR)
+                    </label>
+                    <input
+                      id="custom-budget"
+                      type="text"
+                      value={customForm.budget}
+                      onChange={(e) => setCustomForm({ ...customForm, budget: e.target.value })}
+                      placeholder="e.g. 4,500"
+                      className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="custom-ref" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                    Reference Image URL (Optional)
+                  </label>
+                  <input
+                    id="custom-ref"
+                    type="url"
+                    value={customForm.referenceImageUrl}
+                    onChange={(e) => setCustomForm({ ...customForm, referenceImageUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="custom-notes" className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                    Custom Stitch &amp; Gifting Notes *
+                  </label>
+                  <textarea
+                    id="custom-notes"
+                    rows={4}
+                    value={customForm.instructions}
+                    onChange={(e) => setCustomForm({ ...customForm, instructions: e.target.value })}
+                    placeholder="Tell us event dates, measurements, lining preference, or personalized tags..."
+                    className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3.5 py-2 text-sm text-[#30262B]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingCustom}
+                  className="rounded-full bg-[#76546A] px-7 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154] disabled:opacity-60"
+                >
+                  {submittingCustom ? 'Submitting Request...' : 'Submit Custom Order Request'}
+                </button>
+              </form>
+            )
+          ) : submitted ? (
             <div className="py-10 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-[#76546A]" />
               <h2 className="mt-4 font-display text-3xl font-semibold text-[#30262B]">
@@ -229,7 +505,7 @@ export function ContactPage() {
               className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
             >
               <MessageCircle className="h-4 w-4" />
-              <span>Chat on WhatsApp ({STORE_CONFIG.whatsappDisplayNumber})</span>
+              <span>Chat on WhatsApp ({waDisplay})</span>
             </a>
           </div>
 
@@ -239,12 +515,12 @@ export function ContactPage() {
               <div>
                 <p className="font-semibold text-[#30262B]">Instagram</p>
                 <a
-                  href={STORE_CONFIG.instagramUrl}
+                  href={igUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-[#5C4A54] hover:text-[#76546A]"
                 >
-                  {STORE_CONFIG.instagramHandle}
+                  {igHandle}
                 </a>
               </div>
             </div>
@@ -253,7 +529,7 @@ export function ContactPage() {
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#C58F9D]" />
               <div>
                 <p className="font-semibold text-[#30262B]">Studio Email</p>
-                <p className="text-xs text-[#5C4A54]">{STORE_CONFIG.studioEmail}</p>
+                <p className="text-xs text-[#5C4A54]">{studioEmail}</p>
               </div>
             </div>
 
@@ -262,7 +538,7 @@ export function ContactPage() {
               <div>
                 <p className="font-semibold text-[#30262B]">Delivery Coverage</p>
                 <p className="text-xs text-[#5C4A54]">
-                  {STORE_CONFIG.studioLocation} (3–5 days shipping after crafting)
+                  {studioLocation} ({settings?.estimatedDeliveryText || '3–5 days shipping after crafting'})
                 </p>
               </div>
             </div>

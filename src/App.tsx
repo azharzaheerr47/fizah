@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PRODUCTS } from './data/products';
 import type {
+  AdminSection,
+  AdminUserProfile,
   CartItem,
   CategoryId,
+  CategoryRecord,
   CollectionId,
+  CollectionRecord,
   PageRoute,
   Product,
+  ReviewRecord,
   SortOption,
+  WebsiteSettingsRecord,
 } from './types/shop';
 import {
   addOrIncrementCartItem,
@@ -28,6 +34,23 @@ import { ShopPage } from './pages/ShopPage';
 
 const CART_STORAGE_KEY = 'fizah_knits_cart_v1';
 const WISHLIST_STORAGE_KEY = 'fizah_knits_wishlist_v1';
+
+const VALID_ADMIN_SECTIONS: AdminSection[] = [
+  'dashboard',
+  'products',
+  'categories',
+  'collections',
+  'orders',
+  'customers',
+  'inventory',
+  'coupons',
+  'reviews',
+  'homepage',
+  'media',
+  'analytics',
+  'settings',
+  'profile',
+];
 
 function loadStoredCart(): CartItem[] {
   try {
@@ -51,19 +74,67 @@ function loadStoredWishlist(): string[] {
   }
 }
 
-function getInitialRoute(): PageRoute {
-  if (typeof window !== 'undefined' && window.location.hash === '#admin') {
-    return { page: 'admin' };
+function parseRouteFromLocation(): PageRoute {
+  if (typeof window === 'undefined') return { page: 'home' };
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (window.location.hash === '#admin' || pathname === '/admin') {
+    return { page: 'admin', section: 'dashboard' };
+  }
+  if (pathname.startsWith('/admin/')) {
+    const sub = pathname.slice('/admin/'.length) as AdminSection;
+    const section = VALID_ADMIN_SECTIONS.includes(sub) ? sub : 'dashboard';
+    return { page: 'admin', section };
+  }
+  if (pathname === '/shop') return { page: 'shop', category: 'all', collection: 'all' };
+  if (pathname === '/collections') return { page: 'shop', category: 'all', collection: 'crochet-fashion' };
+  if (pathname === '/new') return { page: 'shop', category: 'all', collection: 'all', newOnly: true };
+  if (pathname === '/about') return { page: 'about' };
+  if (pathname === '/contact') return { page: 'contact' };
+  if (pathname === '/checkout') return { page: 'checkout' };
+  if (pathname.startsWith('/product/')) {
+    const id = decodeURIComponent(pathname.slice('/product/'.length));
+    if (id) return { page: 'product', productId: id };
   }
   return { page: 'home' };
 }
 
+function routeToPath(route: PageRoute): string {
+  switch (route.page) {
+    case 'home':
+      return '/';
+    case 'shop':
+      if (route.newOnly) return '/new';
+      if (route.collection && route.collection !== 'all') return '/collections';
+      return '/shop';
+    case 'product':
+      return `/product/${encodeURIComponent(route.productId)}`;
+    case 'checkout':
+      return '/checkout';
+    case 'about':
+      return '/about';
+    case 'contact':
+      return '/contact';
+    case 'admin':
+      if (route.section && route.section !== 'dashboard') {
+        return `/admin/${route.section}`;
+      }
+      return '/admin';
+  }
+}
+
 export default function App() {
-  const [route, setRoute] = useState<PageRoute>(getInitialRoute);
+  const [route, setRoute] = useState<PageRoute>(parseRouteFromLocation);
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [categories, setCategories] = useState<CategoryRecord[]>([]);
+  const [collections, setCollections] = useState<CollectionRecord[]>([]);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [settings, setSettings] = useState<WebsiteSettingsRecord | null>(null);
+
   const [cart, setCart] = useState<CartItem[]>(loadStoredCart);
   const [wishlistIds, setWishlistIds] = useState<string[]>(loadStoredWishlist);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  const [adminUser, setAdminUser] = useState<AdminUserProfile | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -76,31 +147,83 @@ export default function App() {
   const [shopSearch, setShopSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
 
-  const refreshProducts = useCallback(async () => {
+  const refreshStorefront = useCallback(async () => {
     try {
-      const response = await fetch('/api/products');
+      const response = await fetch('/api/storefront');
       if (!response.ok) return;
-      const payload = (await response.json()) as { products?: Product[] };
+      const payload = (await response.json()) as {
+        products?: Product[];
+        categories?: CategoryRecord[];
+        collections?: CollectionRecord[];
+        settings?: WebsiteSettingsRecord;
+        reviews?: ReviewRecord[];
+      };
       if (Array.isArray(payload.products) && payload.products.length > 0) {
         setProducts(payload.products);
       }
+      if (Array.isArray(payload.categories)) setCategories(payload.categories);
+      if (Array.isArray(payload.collections)) setCollections(payload.collections);
+      if (payload.settings) setSettings(payload.settings);
+      if (Array.isArray(payload.reviews)) setReviews(payload.reviews);
     } catch {
       // Retain seeded catalog fallback if network request fails
     }
   }, []);
 
-  useEffect(() => {
-    void refreshProducts();
-  }, [refreshProducts]);
+  const checkAdminSession = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/auth/status', {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          user?: AdminUserProfile | null;
+        };
+        setAdminUser(data.authenticated && data.user ? data.user : null);
+      } else {
+        setAdminUser(null);
+      }
+    } catch {
+      setAdminUser(null);
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
 
   useEffect(() => {
-    const onHashChange = () => {
-      if (window.location.hash === '#admin') {
-        setRoute({ page: 'admin' });
-      }
+    void refreshStorefront();
+  }, [refreshStorefront]);
+
+  useEffect(() => {
+    if (route.page === 'admin' && !authChecked) {
+      void checkAdminSession();
+    }
+  }, [route.page, authChecked, checkAdminSession]);
+
+  // Redirect unauthenticated users hitting /admin/* subpaths back to /admin
+  useEffect(() => {
+    if (!authChecked) return;
+    if (
+      route.page === 'admin' &&
+      !adminUser &&
+      window.location.pathname !== '/admin'
+    ) {
+      window.history.replaceState(null, '', '/admin');
+      setRoute({ page: 'admin', section: 'dashboard' });
+    }
+  }, [authChecked, adminUser, route]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromLocation());
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onPopState);
+    };
   }, []);
 
   useEffect(() => {
@@ -126,12 +249,11 @@ export default function App() {
       setNewOnly(Boolean(nextRoute.newOnly));
       setWishlistOnly(Boolean(nextRoute.wishlistOnly));
     }
-    if (nextRoute.page === 'admin') {
-      if (window.location.hash !== '#admin') {
-        window.history.replaceState(null, '', '#admin');
-      }
-    } else if (window.location.hash === '#admin') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+    const nextPath =
+      nextRoute.page === 'admin' && !adminUser ? '/admin' : routeToPath(nextRoute);
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
     }
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -183,21 +305,29 @@ export default function App() {
       ? products.find((p) => p.id === route.productId) || products[0]
       : null;
 
+  const isAdminRoute = route.page === 'admin';
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FFF9F3] text-[#30262B]">
-      <Navbar
-        currentRoute={route}
-        cartCount={calculateCartCount(cart)}
-        wishlistCount={wishlistIds.length}
-        onNavigate={navigate}
-        onOpenCart={() => setCartDrawerOpen(true)}
-        onOpenSearch={() => setSearchOpen(true)}
-      />
+      {!isAdminRoute && (
+        <Navbar
+          currentRoute={route}
+          cartCount={calculateCartCount(cart)}
+          wishlistCount={wishlistIds.length}
+          settings={settings}
+          onNavigate={navigate}
+          onOpenCart={() => setCartDrawerOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
+        />
+      )}
 
       <main className="flex-1">
         {route.page === 'home' && (
           <HomePage
             products={products}
+            categories={categories}
+            reviews={reviews}
+            settings={settings}
             wishlistIds={wishlistIds}
             onToggleWishlist={handleToggleWishlist}
             onNavigate={navigate}
@@ -208,6 +338,8 @@ export default function App() {
         {route.page === 'shop' && (
           <ShopPage
             products={products}
+            categories={categories}
+            collections={collections}
             selectedCategory={selectedCategory}
             selectedCollection={selectedCollection}
             newOnly={newOnly}
@@ -242,29 +374,37 @@ export default function App() {
         {route.page === 'checkout' && (
           <CheckoutPage
             items={cart}
+            settings={settings}
             onClearCart={() => setCart([])}
+            onOrderPlaced={refreshStorefront}
             onNavigate={navigate}
           />
         )}
 
-        {route.page === 'about' && <AboutPage onNavigate={navigate} />}
+        {route.page === 'about' && <AboutPage settings={settings} onNavigate={navigate} />}
 
-        {route.page === 'contact' && <ContactPage />}
+        {route.page === 'contact' && <ContactPage settings={settings} />}
 
         {route.page === 'admin' && (
           <AdminPage
-            authToken={adminToken}
-            onAuthTokenChange={setAdminToken}
-            onCatalogUpdated={refreshProducts}
+            section={route.section || 'dashboard'}
+            adminUser={adminUser}
+            authChecked={authChecked}
+            onAdminUserChange={setAdminUser}
+            onNavigate={navigate}
+            onCatalogUpdated={refreshStorefront}
           />
         )}
       </main>
 
-      <Footer onNavigate={navigate} />
+      {!isAdminRoute && (
+        <Footer categories={categories} settings={settings} onNavigate={navigate} />
+      )}
 
       <CartDrawer
         open={cartDrawerOpen}
         items={cart}
+        settings={settings}
         onClose={() => setCartDrawerOpen(false)}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}

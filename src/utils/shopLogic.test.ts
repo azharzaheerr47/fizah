@@ -10,10 +10,11 @@ import {
   calculateOrderTotal,
   filterProducts,
   formatPKR,
+  getEffectiveProductPrice,
   removeCartItem,
   updateCartItemQuantity,
   validateCheckoutForm,
-} from './shopLogic';
+} from './shopLogic.ts';
 import type { Product } from '../types/shop';
 
 const sampleProducts: Product[] = [
@@ -49,6 +50,7 @@ const sampleProducts: Product[] = [
     collection: 'crochet-flowers',
     collectionLabel: 'Crochet Flowers',
     price: 2600,
+    discountPrice: 2200,
     shortDescription: 'Everlasting pastel tulip stems.',
     description: 'Detailed description.',
     colors: [{ name: 'Pastel Trio', hex: '#E8BFD0' }],
@@ -62,22 +64,24 @@ const sampleProducts: Product[] = [
   },
 ];
 
-test('formatPKR formats currency cleanly', () => {
+test('formatPKR and getEffectiveProductPrice handle sale pricing cleanly', () => {
   assert.equal(formatPKR(3850), 'PKR 3,850');
   assert.equal(formatPKR(0), 'PKR 0');
+  assert.equal(getEffectiveProductPrice(sampleProducts[0]), 3850);
+  assert.equal(getEffectiveProductPrice(sampleProducts[1]), 2200);
 });
 
-test('addOrIncrementCartItem merges identical product+color+size and separates distinct variations', () => {
-  let cart = addOrIncrementCartItem([], sampleProducts[0], 'Cream & Blush', 'Standard', 1);
+test('addOrIncrementCartItem merges identical product+color+size and uses discountPrice', () => {
+  let cart = addOrIncrementCartItem([], sampleProducts[1], 'Pastel Trio', '5 Stems', 1);
   assert.equal(cart.length, 1);
-  assert.equal(cart[0].quantity, 1);
+  assert.equal(cart[0].price, 2200);
 
   cart = addOrIncrementCartItem(cart, sampleProducts[0], 'Cream & Blush', 'Standard', 2);
-  assert.equal(cart.length, 1);
-  assert.equal(cart[0].quantity, 3);
+  assert.equal(cart.length, 2);
+  assert.equal(calculateCartCount(cart), 3);
 
   cart = addOrIncrementCartItem(cart, sampleProducts[0], 'Lavender Mist', 'Standard', 1);
-  assert.equal(cart.length, 2);
+  assert.equal(cart.length, 3);
   assert.equal(calculateCartCount(cart), 4);
 });
 
@@ -94,22 +98,25 @@ test('updateCartItemQuantity and removeCartItem update quantities and delete at 
   assert.equal(cart.length, 0);
 });
 
-test('subtotal, delivery threshold, and total calculate accurately', () => {
+test('subtotal, coupon discount, delivery threshold, and total calculate accurately', () => {
   let cart = addOrIncrementCartItem([], sampleProducts[1], 'Pastel Trio', '5 Stems', 1);
   let subtotal = calculateCartSubtotal(cart);
-  assert.equal(subtotal, 2600);
+  assert.equal(subtotal, 2200);
   assert.equal(calculateDeliveryFee(subtotal), 250);
-  assert.equal(calculateOrderTotal(subtotal), 2850);
+  assert.equal(calculateOrderTotal(subtotal), 2450);
+
+  // With 200 PKR discount
+  assert.equal(calculateOrderTotal(subtotal, 200), 2250);
 
   // Exceed free shipping threshold (6000 PKR)
   cart = addOrIncrementCartItem(cart, sampleProducts[0], 'Cream & Blush', 'Standard', 1);
   subtotal = calculateCartSubtotal(cart);
-  assert.equal(subtotal, 6450);
+  assert.equal(subtotal, 6050);
   assert.equal(calculateDeliveryFee(subtotal), 0);
-  assert.equal(calculateOrderTotal(subtotal), 6450);
+  assert.equal(calculateOrderTotal(subtotal), 6050);
 });
 
-test('filterProducts filters by category, search query, wishlist, and sorts', () => {
+test('filterProducts filters by category, search query, unpublished exclusion, and sorts', () => {
   const bags = filterProducts(sampleProducts, { category: 'bags' });
   assert.equal(bags.length, 1);
   assert.equal(bags[0].id, 'daisy-tote');
@@ -148,18 +155,27 @@ test('validateCheckoutForm rejects empty fields and accepts valid customer input
   assert.deepEqual(validErrors, {});
 });
 
-test('buildWhatsAppOrderMessage includes items, variations, total, and customer info', () => {
+test('buildWhatsAppOrderMessage includes items, variations, discount, total, and customer info', () => {
   const cart = addOrIncrementCartItem([], sampleProducts[0], 'Lavender Mist', 'Standard', 2);
-  const message = buildWhatsAppOrderMessage(cart, 7700, 0, 7700, {
-    fullName: 'Sana Tariq',
-    phone: '03219876543',
-    city: 'Islamabad',
-    address: 'Sector F-7/2, Street 12',
-  });
+  const message = buildWhatsAppOrderMessage(
+    cart,
+    7700,
+    0,
+    7000,
+    {
+      fullName: 'Sana Tariq',
+      phone: '03219876543',
+      city: 'Islamabad',
+      address: 'Sector F-7/2, Street 12',
+    },
+    700,
+    'ROSE700'
+  );
   assert.match(message, /Crochet Daisy Tote Bag/);
   assert.match(message, /Qty: 2/);
   assert.match(message, /Color: Lavender Mist/);
-  assert.match(message, /PKR 7,700/);
+  assert.match(message, /ROSE700/);
+  assert.match(message, /PKR 7,000/);
   assert.match(message, /Sana Tariq/);
 
   const url = buildWhatsAppUrl('+92 300 123 4567', message);

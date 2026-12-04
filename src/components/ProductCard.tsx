@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Heart, ShoppingBag } from 'lucide-react';
 import type { Product } from '../types/shop';
-import { formatPKR } from '../utils/shopLogic';
+import { formatPKR, getEffectiveProductPrice } from '../utils/shopLogic';
 import { ProductMedia } from './ProductMedia';
 
 interface ProductCardProps {
@@ -24,8 +24,14 @@ export function ProductCard({
 
   const activeColor = product.colors[selectedColorIdx] || product.colors[0];
   const defaultSize = product.sizes?.[0] || 'One Size';
+  const effectivePrice = getEffectiveProductPrice(product);
+  const hasDiscount = effectivePrice < product.price;
+  const outOfStock =
+    product.inStock === false ||
+    (typeof product.stockQty === 'number' && product.stockQty <= 0);
 
   const handleQuickAdd = () => {
+    if (outOfStock) return;
     onAddToCart(product, activeColor.name, defaultSize);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1400);
@@ -77,6 +83,7 @@ export function ProductCard({
         <p className="text-[10px] font-medium uppercase tracking-wider text-[#76546A] sm:text-[11px]">
           {product.categoryLabel}
           {product.isNewArrival ? ' · New' : ''}
+          {outOfStock ? ' · Sold Out' : ''}
         </p>
 
         <h3 className="mt-1 font-display text-lg font-semibold leading-snug text-[#30262B] sm:text-xl">
@@ -128,13 +135,20 @@ export function ProductCard({
         {/* Price + Actions */}
         <div className="mt-auto pt-3 sm:pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-1 border-t border-[#F5E6EA] pt-2.5 sm:pt-3">
-            <span className="text-sm font-semibold tabular-nums text-[#30262B] sm:text-base">
-              {formatPKR(product.price)}
-            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-sm font-semibold tabular-nums text-[#30262B] sm:text-base">
+                {formatPKR(effectivePrice)}
+              </span>
+              {hasDiscount && (
+                <span className="text-xs tabular-nums text-[#8A7580] line-through">
+                  {formatPKR(product.price)}
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => onViewDetails(product.id)}
-              className="text-xs font-medium text-[#76546A] hover:text-[#30262B] hover:underline whitespace-nowrap"
+              className="whitespace-nowrap text-xs font-medium text-[#76546A] hover:text-[#30262B] hover:underline"
             >
               View Details
             </button>
@@ -142,15 +156,20 @@ export function ProductCard({
 
           <button
             type="button"
+            disabled={outOfStock}
             onClick={handleQuickAdd}
-            className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-medium whitespace-nowrap sm:mt-3 sm:gap-2 ${
-              justAdded
+            className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2.5 text-xs font-medium sm:mt-3 sm:gap-2 ${
+              outOfStock
+                ? 'cursor-not-allowed bg-[#F5E6EA]/70 text-[#8A7580]'
+                : justAdded
                 ? 'bg-[#76546A] text-white'
                 : 'bg-[#F5E6EA] text-[#30262B] hover:bg-[#C58F9D] hover:text-white'
             }`}
           >
             <ShoppingBag className="h-3.5 w-3.5" />
-            <span>{justAdded ? 'Added to Bag' : 'Add to Cart'}</span>
+            <span>
+              {outOfStock ? 'Sold Out' : justAdded ? 'Added to Bag' : 'Add to Cart'}
+            </span>
           </button>
         </div>
       </div>
