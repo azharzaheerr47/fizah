@@ -93,10 +93,12 @@ async function initializeStore(): Promise<StoreRepository> {
   return sqliteStore;
 }
 
+const DEFAULT_ADMIN_EMAIL = 'fizah14@gmail.com';
+
 async function seedInitialAdminFromEnv(store: StoreRepository): Promise<void> {
-  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const envEmail = (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase();
   const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
-  if (!envEmail || !envPassword) return;
+  if (!envPassword) return;
 
   const existingCount = await store.countAdmins();
   if (existingCount > 0) return;
@@ -643,6 +645,7 @@ export async function createApiApp(): Promise<Express> {
       res.json({
         configured: count > 0,
         mode: count > 0 ? 'login' : 'setup',
+        suggestedEmail: (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase(),
         authenticated: Boolean(authenticatedUser),
         user: authenticatedUser,
         databaseEngine: store.engine,

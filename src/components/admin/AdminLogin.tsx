@@ -18,7 +18,7 @@ export function AdminLogin({
   const [viewMode, setViewMode] = useState<'loading' | 'login' | 'setup' | 'forgot' | 'reset'>('loading');
   const [statusMeta, setStatusMeta] = useState<AdminSystemStatus | null>(null);
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState('fizah14@gmail.com');
   const [name, setName] = useState('Fizah Studio Admin');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -40,6 +40,7 @@ export function AdminLogin({
     adminFetch<{
       configured?: boolean;
       mode?: 'setup' | 'login';
+      suggestedEmail?: string;
       databaseEngine?: 'mongodb' | 'sqlite';
       cloudinaryConfigured?: boolean;
       redisConfigured?: boolean;
@@ -47,6 +48,9 @@ export function AdminLogin({
       .then(({ data }) => {
         if (!active) return;
         setViewMode(data.mode === 'setup' ? 'setup' : 'login');
+        if (data.suggestedEmail) {
+          setEmail((prev) => prev || data.suggestedEmail || 'fizah14@gmail.com');
+        }
         if (data.databaseEngine) {
           setStatusMeta({
             databaseEngine: data.databaseEngine,
@@ -363,7 +367,7 @@ export function AdminLogin({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@fizahknits.com"
+                placeholder="fizah14@gmail.com"
                 required
                 className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B]"
               />
@@ -536,7 +540,7 @@ export function AdminLogin({
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@fizahknits.com"
+                placeholder="fizah14@gmail.com"
                 required
                 className="mt-1.5 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#30262B] focus:border-[#76546A] focus:bg-white focus:outline-none"
               />

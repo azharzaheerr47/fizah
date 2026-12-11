@@ -4439,10 +4439,11 @@ async function initializeStore() {
   console.log("FIZAH.KNITS database active: Local SQLite fallback (set MONGODB_URI for MongoDB Atlas)");
   return sqliteStore;
 }
+var DEFAULT_ADMIN_EMAIL = "fizah14@gmail.com";
 async function seedInitialAdminFromEnv(store) {
-  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const envEmail = (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase();
   const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
-  if (!envEmail || !envPassword) return;
+  if (!envPassword) return;
   const existingCount = await store.countAdmins();
   if (existingCount > 0) return;
   const passwordHash = await hashPassword(envPassword);
@@ -4898,6 +4899,7 @@ async function createApiApp() {
       res.json({
         configured: count > 0,
         mode: count > 0 ? "login" : "setup",
+        suggestedEmail: (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase(),
         authenticated: Boolean(authenticatedUser),
         user: authenticatedUser,
         databaseEngine: store.engine,
