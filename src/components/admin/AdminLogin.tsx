@@ -72,7 +72,7 @@ export function AdminLogin({
     setInfoMsg(null);
     setBusy(true);
     try {
-      const { ok, data } = await adminFetch<{ user?: AdminUserProfile; error?: string }>(
+      const { ok, status, data } = await adminFetch<{ user?: AdminUserProfile; error?: string }>(
         '/api/admin/login',
         {
           method: 'POST',
@@ -80,7 +80,13 @@ export function AdminLogin({
         }
       );
       if (!ok || !data.user) {
-        setError(data.error || 'Invalid email or password.');
+        if (data.error) {
+          setError(data.error);
+        } else if (status === 404 || status >= 500) {
+          setError(`Admin API returned HTTP ${status}. Please ensure the backend and database environment variables are deployed.`);
+        } else {
+          setError('Invalid email or password.');
+        }
         return;
       }
       setPassword('');

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { PRODUCTS } from '../../src/catalog/products.ts';
 import type {
@@ -1392,6 +1393,24 @@ export class MongoStore implements StoreRepository {
       status: String(d.status) as InquiryStatus,
       createdAt: new Date(String(d.createdAt)).toISOString(),
     };
+  }
+
+  async getOrCreateSessionSecret(): Promise<string> {
+    const generated = crypto.randomBytes(32).toString('hex');
+    const doc = await WebsiteSettingModel.findOneAndUpdate(
+      { key: '__session_signing_key' },
+      {
+        $setOnInsert: {
+          key: '__session_signing_key',
+          data: { secret: generated },
+        },
+      },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
+    const data = (doc?.data || {}) as { secret?: string };
+    return typeof data.secret === 'string' && data.secret.length >= 32
+      ? data.secret
+      : generated;
   }
 
   async getAnalyticsOverview(fromDate?: Date, toDate?: Date): Promise<AnalyticsOverview> {

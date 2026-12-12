@@ -59,10 +59,6 @@ const VALID_CUSTOM_ORDER_STATUSES: CustomOrderStatus[] = [
   'REJECTED',
 ];
 
-const sessionSecret = process.env.SESSION_SECRET?.trim()
-  ? crypto.createHash('sha256').update(process.env.SESSION_SECRET.trim()).digest()
-  : crypto.randomBytes(32);
-
 interface AuthenticatedRequest extends Request {
   adminUser?: AdminUserProfile;
   sessionId?: string;
@@ -77,7 +73,7 @@ const upload = multer({
 });
 
 async function initializeStore(): Promise<StoreRepository> {
-  const mongoUri = process.env.MONGODB_URI?.trim();
+  const mongoUri = process.env.MONGODB_URI?.trim().replace(/^["']+|["']+$/g, '');
   if (mongoUri) {
     try {
       const mongoStore = await MongoStore.connectAndInit(mongoUri);
@@ -200,6 +196,12 @@ function parseDateParam(raw: unknown, endOfDay = false): Date | undefined {
 export async function createApiApp(): Promise<Express> {
   const store = await initializeStore();
   await seedInitialAdminFromEnv(store);
+  const sessionSecretSource =
+    process.env.SESSION_SECRET?.trim() || (await store.getOrCreateSessionSecret());
+  const sessionSecret = crypto
+    .createHash('sha256')
+    .update(sessionSecretSource)
+    .digest();
 
   const app = express();
   app.set('trust proxy', 1);

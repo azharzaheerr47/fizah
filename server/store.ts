@@ -75,6 +75,7 @@ export interface StoreRepository {
   ): Promise<boolean>;
 
   // Revocable sessions
+  getOrCreateSessionSecret(): Promise<string>;
   createSession(input: {
     sessionId: string;
     adminId: string;

@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import { PRODUCTS } from '../../src/catalog/products.ts';
 import type {
   AdminActivityLogRecord,
@@ -52,7 +53,7 @@ function slugify(input: string): string {
 
 export class SqliteStore implements StoreRepository {
   readonly engine = 'sqlite' as const;
-  private db: DatabaseSync;
+  private db: DatabaseSyncType;
 
   constructor(dbPath?: string) {
     const defaultDir = process.env.VERCEL
@@ -62,6 +63,8 @@ export class SqliteStore implements StoreRepository {
     if (resolvedPath !== ':memory:') {
       fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
     }
+    const require = createRequire(import.meta.url);
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
     this.db = new DatabaseSync(resolvedPath);
     this.initSchema();
     this.seedDefaultsIfEmpty();
@@ -1757,6 +1760,25 @@ export class SqliteStore implements StoreRepository {
     if (Number(info.changes) === 0) return null;
     const all = await this.listInquiries();
     return all.find((i) => Number(i.id) === numId) || null;
+  }
+
+  async getOrCreateSessionSecret(): Promise<string> {
+    const generated = crypto.randomBytes(32).toString('hex');
+    this.db
+      .prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)')
+      .run('__session_signing_key', JSON.stringify({ secret: generated }));
+    const row = this.db
+      .prepare('SELECT value FROM settings WHERE key = ?')
+      .get('__session_signing_key') as { value?: string } | undefined;
+    try {
+      const parsed = row?.value ? (JSON.parse(row.value) as { secret?: string }) : null;
+      if (parsed?.secret && parsed.secret.length >= 32) {
+        return parsed.secret;
+      }
+    } catch {
+      // Fallback to generated key
+    }
+    return generated;
   }
 
   async getAnalyticsOverview(fromDate?: Date, toDate?: Date): Promise<AnalyticsOverview> {

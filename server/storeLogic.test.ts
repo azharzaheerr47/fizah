@@ -56,6 +56,10 @@ test('NoSQL sanitizer strips $ and dot keys and magic-byte detector validates im
 
 test('SqliteStore seeds 40 products, handles coupons, stock deduction/restoration, and real analytics', async () => {
   const store = new SqliteStore(':memory:');
+  const secret1 = await store.getOrCreateSessionSecret();
+  const secret2 = await store.getOrCreateSessionSecret();
+  assert.ok(secret1.length >= 32);
+  assert.equal(secret1, secret2);
   const seeded = await store.listProducts(true);
   assert.equal(seeded.length, 40);
 

@@ -1384,10 +1384,10 @@ var sqliteStore_exports = {};
 __export(sqliteStore_exports, {
   SqliteStore: () => SqliteStore
 });
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 function slugify2(input) {
   return input.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "crochet-item";
 }
@@ -1405,6 +1405,8 @@ var init_sqliteStore = __esm({
         if (resolvedPath !== ":memory:") {
           fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
         }
+        const require2 = createRequire(import.meta.url);
+        const { DatabaseSync } = require2("node:sqlite");
         this.db = new DatabaseSync(resolvedPath);
         this.initSchema();
         this.seedDefaultsIfEmpty();
@@ -1821,7 +1823,7 @@ var init_sqliteStore = __esm({
         return row ? this.mapAdmin(row) : null;
       }
       async createInitialAdmin(input) {
-        const id = crypto2.randomUUID();
+        const id = crypto3.randomUUID();
         this.db.prepare(`
         INSERT INTO admins (id, email, name, password_hash, role, must_change_password)
         VALUES (?, ?, ?, ?, 'ADMIN', ?)
@@ -1890,7 +1892,7 @@ var init_sqliteStore = __esm({
         INSERT INTO activity_logs (id, admin_id, admin_email, action, record_id, metadata, ip_address, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-          crypto2.randomUUID(),
+          crypto3.randomUUID(),
           input.adminId,
           input.adminEmail,
           input.action,
@@ -2148,7 +2150,7 @@ var init_sqliteStore = __esm({
         INSERT INTO inventory_transactions (id, product_id, product_name, change, previous_qty, new_qty, reason, order_number, admin_email, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-          crypto2.randomUUID(),
+          crypto3.randomUUID(),
           prod.id,
           prod.name,
           nextQty - prevQty,
@@ -2223,7 +2225,7 @@ var init_sqliteStore = __esm({
             INSERT INTO inventory_transactions (id, product_id, product_name, change, previous_qty, new_qty, reason, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
-              crypto2.randomUUID(),
+              crypto3.randomUUID(),
               prod.id,
               prod.name,
               -qty,
@@ -2257,7 +2259,7 @@ var init_sqliteStore = __esm({
           const normalizedEmail = input.customer.email.trim().toLowerCase();
           const nowIso = (/* @__PURE__ */ new Date()).toISOString();
           const existingCust = this.db.prepare("SELECT id FROM customers WHERE email = ?").get(normalizedEmail);
-          const customerId = existingCust ? existingCust.id : crypto2.randomUUID();
+          const customerId = existingCust ? existingCust.id : crypto3.randomUUID();
           this.db.prepare(`
           INSERT INTO customers (id, email, full_name, phone, city, address, orders_count, total_spent, last_order_at)
           VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -2412,7 +2414,7 @@ var init_sqliteStore = __esm({
       }
       async upsertCoupon(input) {
         const code = input.code.trim().toUpperCase();
-        const id = input.id || crypto2.randomUUID();
+        const id = input.id || crypto3.randomUUID();
         this.db.prepare(`
         INSERT INTO coupons (id, code, discount_type, discount_value, min_order_amount, max_discount_amount, usage_limit, expires_at, enabled, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2488,7 +2490,7 @@ var init_sqliteStore = __esm({
             (o) => o.status !== "CANCELLED" && o.status !== "REFUNDED" && o.items.some((i) => i.productId === input.productId)
           );
         }
-        const id = crypto2.randomUUID();
+        const id = crypto3.randomUUID();
         const now = (/* @__PURE__ */ new Date()).toISOString();
         this.db.prepare(`
         INSERT INTO reviews (id, product_id, product_name, customer_name, city, rating, comment, verified_purchase, status, created_at)
@@ -2604,7 +2606,7 @@ var init_sqliteStore = __esm({
         return Number(info.changes) > 0;
       }
       async createCustomOrder(input) {
-        const id = crypto2.randomUUID();
+        const id = crypto3.randomUUID();
         const requestNumber = `CR-${Math.floor(1e3 + Math.random() * 9e3)}`;
         const now = (/* @__PURE__ */ new Date()).toISOString();
         this.db.prepare(`
@@ -2703,6 +2705,19 @@ var init_sqliteStore = __esm({
         const all = await this.listInquiries();
         return all.find((i) => Number(i.id) === numId) || null;
       }
+      async getOrCreateSessionSecret() {
+        const generated = crypto3.randomBytes(32).toString("hex");
+        this.db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)").run("__session_signing_key", JSON.stringify({ secret: generated }));
+        const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get("__session_signing_key");
+        try {
+          const parsed = row?.value ? JSON.parse(row.value) : null;
+          if (parsed?.secret && parsed.secret.length >= 32) {
+            return parsed.secret;
+          }
+        } catch {
+        }
+        return generated;
+      }
       async getAnalyticsOverview(fromDate, toDate) {
         const [products, orders, customers] = await Promise.all([
           this.listProducts(true),
@@ -2716,7 +2731,7 @@ var init_sqliteStore = __esm({
 });
 
 // server/createApp.ts
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
@@ -2958,6 +2973,7 @@ init_defaults();
 // server/stores/mongoStore.ts
 init_products();
 init_defaults();
+import crypto2 from "node:crypto";
 import mongoose2 from "mongoose";
 
 // server/models/index.ts
@@ -4364,6 +4380,21 @@ var MongoStore = class _MongoStore {
       createdAt: new Date(String(d.createdAt)).toISOString()
     };
   }
+  async getOrCreateSessionSecret() {
+    const generated = crypto2.randomBytes(32).toString("hex");
+    const doc = await WebsiteSettingModel.findOneAndUpdate(
+      { key: "__session_signing_key" },
+      {
+        $setOnInsert: {
+          key: "__session_signing_key",
+          data: { secret: generated }
+        }
+      },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+    const data = doc?.data || {};
+    return typeof data.secret === "string" && data.secret.length >= 32 ? data.secret : generated;
+  }
   async getAnalyticsOverview(fromDate, toDate) {
     const [products, orders, customers] = await Promise.all([
       this.listProducts(true),
@@ -4418,7 +4449,6 @@ var VALID_CUSTOM_ORDER_STATUSES = [
   "COMPLETED",
   "REJECTED"
 ];
-var sessionSecret = process.env.SESSION_SECRET?.trim() ? crypto3.createHash("sha256").update(process.env.SESSION_SECRET.trim()).digest() : crypto3.randomBytes(32);
 var upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -4428,7 +4458,7 @@ var upload = multer({
   }
 });
 async function initializeStore() {
-  const mongoUri = process.env.MONGODB_URI?.trim();
+  const mongoUri = process.env.MONGODB_URI?.trim().replace(/^["']+|["']+$/g, "");
   if (mongoUri) {
     try {
       const mongoStore = await MongoStore.connectAndInit(mongoUri);
@@ -4537,6 +4567,8 @@ function parseDateParam(raw, endOfDay = false) {
 async function createApiApp() {
   const store = await initializeStore();
   await seedInitialAdminFromEnv(store);
+  const sessionSecretSource = process.env.SESSION_SECRET?.trim() || await store.getOrCreateSessionSecret();
+  const sessionSecret = crypto4.createHash("sha256").update(sessionSecretSource).digest();
   const app = express();
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -5188,7 +5220,7 @@ async function createApiApp() {
         res.status(400).json({ error: "Please enter your admin email address." });
         return;
       }
-      const rawToken = crypto3.randomBytes(24).toString("hex");
+      const rawToken = crypto4.randomBytes(24).toString("hex");
       const tokenHash = hashOpaqueToken(rawToken);
       const expiresAt = new Date(Date.now() + 30 * 60 * 1e3).toISOString();
       const exists = await store.setAdminResetToken(email, tokenHash, expiresAt);
