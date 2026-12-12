@@ -100,6 +100,17 @@ async function seedInitialAdminFromEnv(store: StoreRepository): Promise<void> {
   const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
   if (!envPassword) return;
 
+  const existingAdmin = await store.getAdminByEmail(envEmail);
+  if (existingAdmin) {
+    const matchesEnvPassword = await verifyPassword(envPassword, existingAdmin.passwordHash);
+    if (!matchesEnvPassword) {
+      const passwordHash = await hashPassword(envPassword);
+      await store.updateAdminPassword(existingAdmin.id, passwordHash, false);
+      console.log(`Studio admin credentials synchronized from environment (${envEmail}).`);
+    }
+    return;
+  }
+
   const existingCount = await store.countAdmins();
   if (existingCount > 0) return;
 
@@ -108,9 +119,9 @@ async function seedInitialAdminFromEnv(store: StoreRepository): Promise<void> {
     email: envEmail,
     name: 'Fizah Studio Admin',
     passwordHash,
-    mustChangePassword: true,
+    mustChangePassword: false,
   });
-  console.log(`Initial studio admin provisioned from environment (${envEmail}); password change required on first sign-in.`);
+  console.log(`Initial studio admin provisioned from environment (${envEmail}).`);
 }
 
 function getAllowedHostSet(req: Request): Set<string> {
@@ -120,6 +131,14 @@ function getAllowedHostSet(req: Request): Set<string> {
   if (host) allowed.add(host.toLowerCase());
   if (forwardedHost) {
     forwardedHost.split(',').forEach((h) => allowed.add(h.trim().toLowerCase()));
+  }
+  const vercelHosts = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ].filter(Boolean) as string[];
+  for (const vh of vercelHosts) {
+    allowed.add(vh.trim().toLowerCase());
   }
   const envUrls = [process.env.APP_URL, process.env.CLIENT_ORIGIN].filter(Boolean) as string[];
   for (const raw of envUrls) {
