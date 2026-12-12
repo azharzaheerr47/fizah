@@ -18,7 +18,7 @@ export function AdminLogin({
   const [viewMode, setViewMode] = useState<'loading' | 'login' | 'setup' | 'forgot' | 'reset'>('loading');
   const [statusMeta, setStatusMeta] = useState<AdminSystemStatus | null>(null);
 
-  const [email, setEmail] = useState('fizah14@gmail.com');
+  const [email, setEmail] = useState('');
   const [name, setName] = useState('Fizah Studio Admin');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -48,9 +48,8 @@ export function AdminLogin({
       .then(({ data }) => {
         if (!active) return;
         setViewMode(data.mode === 'setup' ? 'setup' : 'login');
-        if (data.suggestedEmail) {
-          setEmail((prev) => prev || data.suggestedEmail || 'fizah14@gmail.com');
-        }
+        const suggested = data.suggestedEmail || 'fizah14@gmail.com';
+        setEmail((prev) => prev || suggested);
         if (data.databaseEngine) {
           setStatusMeta({
             databaseEngine: data.databaseEngine,

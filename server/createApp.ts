@@ -11,6 +11,7 @@ import {
   hashPassword,
   setAuthCookie,
   signSessionToken,
+  verifyConstantTimeString,
   verifyPassword,
   verifySessionToken,
 } from './auth.ts';
@@ -95,33 +96,45 @@ async function initializeStore(): Promise<StoreRepository> {
 
 const DEFAULT_ADMIN_EMAIL = 'fizah14@gmail.com';
 
-async function seedInitialAdminFromEnv(store: StoreRepository): Promise<void> {
-  const envEmail = (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase();
-  const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
-  if (!envPassword) return;
+function normalizeEnvEmail(raw: string | undefined): string {
+  return (raw || DEFAULT_ADMIN_EMAIL)
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .toLowerCase();
+}
 
-  const existingAdmin = await store.getAdminByEmail(envEmail);
+function getEnvAdminConfig(): { email: string; password: string } | null {
+  const rawPassword = process.env.ADMIN_INITIAL_PASSWORD ?? process.env.ADMIN_PASSWORD;
+  if (!rawPassword || !rawPassword.trim()) return null;
+  const cleanEmail = normalizeEnvEmail(process.env.ADMIN_EMAIL);
+  const cleanPassword = rawPassword.trim().replace(/^["'](.*)["']$/, '$1');
+  if (!cleanEmail || !cleanPassword) return null;
+  return { email: cleanEmail, password: cleanPassword };
+}
+
+async function seedInitialAdminFromEnv(store: StoreRepository): Promise<void> {
+  const envAdmin = getEnvAdminConfig();
+  if (!envAdmin) return;
+
+  const existingAdmin = await store.getAdminByEmail(envAdmin.email);
   if (existingAdmin) {
-    const matchesEnvPassword = await verifyPassword(envPassword, existingAdmin.passwordHash);
-    if (!matchesEnvPassword) {
-      const passwordHash = await hashPassword(envPassword);
+    const matchesEnvPassword = await verifyPassword(envAdmin.password, existingAdmin.passwordHash);
+    if (!matchesEnvPassword || existingAdmin.mustChangePassword || existingAdmin.lockedUntil) {
+      const passwordHash = await hashPassword(envAdmin.password);
       await store.updateAdminPassword(existingAdmin.id, passwordHash, false);
-      console.log(`Studio admin credentials synchronized from environment (${envEmail}).`);
+      console.log(`Studio admin credentials synchronized from environment (${envAdmin.email}).`);
     }
     return;
   }
 
-  const existingCount = await store.countAdmins();
-  if (existingCount > 0) return;
-
-  const passwordHash = await hashPassword(envPassword);
+  const passwordHash = await hashPassword(envAdmin.password);
   await store.createInitialAdmin({
-    email: envEmail,
+    email: envAdmin.email,
     name: 'Fizah Studio Admin',
     passwordHash,
     mustChangePassword: false,
   });
-  console.log(`Initial studio admin provisioned from environment (${envEmail}).`);
+  console.log(`Studio admin provisioned from environment (${envAdmin.email}).`);
 }
 
 function getAllowedHostSet(req: Request): Set<string> {
@@ -664,7 +677,7 @@ export async function createApiApp(): Promise<Express> {
       res.json({
         configured: count > 0,
         mode: count > 0 ? 'login' : 'setup',
-        suggestedEmail: (process.env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase(),
+        suggestedEmail: normalizeEnvEmail(process.env.ADMIN_EMAIL),
         authenticated: Boolean(authenticatedUser),
         user: authenticatedUser,
         databaseEngine: store.engine,
@@ -765,30 +778,55 @@ export async function createApiApp(): Promise<Express> {
         return;
       }
 
-      const admin = await store.getAdminByEmail(email);
-      if (!admin) {
-        res.status(401).json({ error: 'Invalid email or password.' });
-        return;
-      }
+      const envAdmin = getEnvAdminConfig();
+      let admin = await store.getAdminByEmail(email);
 
-      if (admin.lockedUntil && new Date(admin.lockedUntil).getTime() > Date.now()) {
-        res.status(423).json({
-          error: 'Account temporarily locked after repeated failed attempts. Please wait 15 minutes or reset your password.',
-        });
-        return;
-      }
+      if (
+        envAdmin &&
+        email === envAdmin.email &&
+        verifyConstantTimeString(password, envAdmin.password)
+      ) {
+        if (!admin) {
+          const passwordHash = await hashPassword(envAdmin.password);
+          admin = await store.createInitialAdmin({
+            email: envAdmin.email,
+            name: 'Fizah Studio Admin',
+            passwordHash,
+            mustChangePassword: false,
+          });
+        } else {
+          const matchesStored = await verifyPassword(password, admin.passwordHash);
+          if (!matchesStored || admin.mustChangePassword || admin.lockedUntil) {
+            const passwordHash = await hashPassword(envAdmin.password);
+            await store.updateAdminPassword(admin.id, passwordHash, false);
+            admin = (await store.getAdminById(admin.id)) || admin;
+          }
+        }
+      } else {
+        if (!admin) {
+          res.status(401).json({ error: 'Invalid email or password.' });
+          return;
+        }
 
-      const valid = await verifyPassword(password, admin.passwordHash);
-      if (!valid) {
-        const nextAttempts = admin.failedLoginAttempts + 1;
-        const lockTime =
-          nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
-        await store.updateAdminLoginState(admin.id, {
-          failedLoginAttempts: nextAttempts,
-          lockedUntil: lockTime,
-        });
-        res.status(401).json({ error: 'Invalid email or password.' });
-        return;
+        if (admin.lockedUntil && new Date(admin.lockedUntil).getTime() > Date.now()) {
+          res.status(423).json({
+            error: 'Account temporarily locked after repeated failed attempts. Please wait 15 minutes or reset your password.',
+          });
+          return;
+        }
+
+        const valid = await verifyPassword(password, admin.passwordHash);
+        if (!valid) {
+          const nextAttempts = admin.failedLoginAttempts + 1;
+          const lockTime =
+            nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+          await store.updateAdminLoginState(admin.id, {
+            failedLoginAttempts: nextAttempts,
+            lockedUntil: lockTime,
+          });
+          res.status(401).json({ error: 'Invalid email or password.' });
+          return;
+        }
       }
 
       const signed = signSessionToken(
