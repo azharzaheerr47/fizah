@@ -447,9 +447,76 @@ export function formatOrderStatusLabel(status: string): string {
   }
 }
 
-export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
-  const cleanNumber = phoneNumber.replace(/[^\d]/g, '');
-  return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
+export function normalizeWhatsAppBusinessNumber(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, '');
+  if (!cleaned) return null;
+  const pkMatch = cleaned.match(/^(?:\+?92|0092|0)(3\d{9})$/);
+  if (pkMatch) {
+    return `92${pkMatch[1]}`;
+  }
+  const digits = cleaned.replace(/^\+/, '');
+  if (/^[1-9]\d{9,14}$/.test(digits)) {
+    return digits;
+  }
+  return null;
+}
+
+export function isValidInstagramUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return host === 'instagram.com' || host === 'www.instagram.com';
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeInstagramHandle(raw: string): string {
+  const trimmed = raw.trim().replace(/\s+/g, '');
+  if (!trimmed) return STORE_CONFIG.instagramHandle;
+  return trimmed.startsWith('@') ? trimmed : `@${trimmed}`;
+}
+
+export function sanitizeExternalUrl(raw: string | undefined, fallback: string): string {
+  if (!raw || !raw.trim()) return fallback;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Fallback below
+  }
+  return fallback;
+}
+
+export function buildGeneralWhatsAppMessage(customDefault?: string): string {
+  const clean = customDefault?.trim();
+  return clean || STORE_CONFIG.whatsappDefaultMessage;
+}
+
+export function buildProductInquiryWhatsAppMessage(productName: string): string {
+  return `Hello FIZAH.KNITS! I am interested in ${productName.trim()}. Could you please provide more details?`;
+}
+
+export function buildOrderInquiryWhatsAppMessage(orderId: string): string {
+  return `Hello FIZAH.KNITS! I would like to inquire about my order ${orderId.trim()}.`;
+}
+
+export function buildWhatsAppUrl(phoneNumber: string, message?: string): string {
+  const normalized =
+    normalizeWhatsAppBusinessNumber(phoneNumber) ||
+    phoneNumber.replace(/[^\d]/g, '').replace(/^0+/, '');
+  const target = normalized || STORE_CONFIG.whatsappBusinessNumber;
+  if (message && message.trim()) {
+    return `https://wa.me/${target}?text=${encodeURIComponent(message)}`;
+  }
+  return `https://wa.me/${target}`;
 }
 
 export function generateOrderNumber(): string {

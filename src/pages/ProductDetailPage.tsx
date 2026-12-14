@@ -10,15 +10,29 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import type { PageRoute, Product, ReviewRecord } from '../types/shop';
-import { formatPKR, getEffectiveProductPrice } from '../utils/shopLogic';
+import { STORE_CONFIG } from '../config/store';
+import type {
+  PageRoute,
+  Product,
+  ReviewRecord,
+  WebsiteSettingsRecord,
+} from '../types/shop';
+import {
+  buildProductInquiryWhatsAppMessage,
+  buildWhatsAppUrl,
+  formatPKR,
+  getEffectiveProductPrice,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
 import { CrochetArtwork } from '../components/CrochetArtwork';
 import { ProductCard } from '../components/ProductCard';
 import { ProductMedia } from '../components/ProductMedia';
+import { InstagramIcon, WhatsAppIcon } from '../components/SocialIcons';
 
 interface ProductDetailPageProps {
   product: Product;
   allProducts: Product[];
+  settings?: WebsiteSettingsRecord | null;
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (
@@ -39,6 +53,7 @@ interface ProductDetailPageProps {
 export function ProductDetailPage({
   product,
   allProducts,
+  settings,
   wishlistIds,
   onToggleWishlist,
   onAddToCart,
@@ -92,6 +107,16 @@ export function ProductDetailPage({
   const hasDiscount = effectivePrice < product.price;
   const stockQty = product.stockQty ?? 12;
   const outOfStock = product.inStock === false || stockQty <= 0;
+  const waNumber =
+    settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const productWaUrl = buildWhatsAppUrl(
+    waNumber,
+    buildProductInquiryWhatsAppMessage(product.name)
+  );
+  const igUrl = sanitizeExternalUrl(
+    settings?.instagramUrl,
+    STORE_CONFIG.instagramUrl
+  );
 
   const galleryViews: { id: string; label: string; type: 'photo' | 'artwork'; src?: string }[] = [];
   if (product.primaryImage) {
@@ -452,6 +477,27 @@ export function ProductDetailPage({
               >
                 Buy Now
               </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <a
+                href={productWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#128C7E]/30 bg-[#FFF9F3] px-4 py-2.5 text-xs font-medium text-[#0F766A] transition-colors hover:bg-[#128C7E]/10"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0 text-[#128C7E]" />
+                <span>Ask on WhatsApp</span>
+              </a>
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#EBDCE1] bg-[#FFF9F3] px-4 py-2.5 text-xs font-medium text-[#76546A] transition-colors hover:bg-[#F5E6EA]"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0 text-[#76546A]" />
+                <span>DM Us on Instagram</span>
+              </a>
             </div>
           </div>
 

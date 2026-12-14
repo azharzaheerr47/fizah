@@ -1,11 +1,13 @@
 export const STORE_CONFIG = {
   brandName: 'FIZAH.KNITS',
   tagline: 'HANDMADE WITH LOVE',
-  // Configurable WhatsApp business number (international format without +)
-  whatsappBusinessNumber: '923001234567',
-  whatsappDisplayNumber: '+92 300 123 4567',
+  // Official WhatsApp business number (international format without + or leading 0)
+  whatsappBusinessNumber: '923275443502',
+  whatsappDisplayNumber: '03275443502',
+  whatsappDefaultMessage:
+    'Hello FIZAH.KNITS! I would like to know more about your crochet products.',
   instagramHandle: '@fizah.knits',
-  instagramUrl: 'https://instagram.com/fizah.knits',
+  instagramUrl: 'https://www.instagram.com/fizah.knits/',
   studioEmail: 'hello@fizahknits.studio',
   studioLocation: 'Lahore & Nationwide Delivery across Pakistan',
   currencyCode: 'PKR',

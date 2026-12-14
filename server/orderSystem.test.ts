@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { SqliteStore } from './stores/sqliteStore.ts';
 import { createApiApp } from './createApp.ts';
+import { mergeWebsiteSettingsWithDefaults } from './defaults.ts';
 
 test('SqliteStore enforces authoritative pricing, idempotency, atomic stock, and status history', async () => {
   const store = new SqliteStore(':memory:');
@@ -227,6 +228,130 @@ test('Order API enforces validation, preview pricing, tracking privacy, and 5/15
     assert.equal(trackBody.order.status, 'PENDING_CONFIRMATION');
     assert.equal(trackBody.order.customer, undefined);
     assert.equal(trackBody.order.primaryPhone, undefined);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevDbEnv !== undefined) process.env.SQLITE_DB_PATH = prevDbEnv;
+    else delete process.env.SQLITE_DB_PATH;
+    if (prevMongo !== undefined) process.env.MONGODB_URI = prevMongo;
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {
+        fs.unlinkSync(`${tempDb}${suffix}`);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+});
+
+test('Storefront exposes official WhatsApp & Instagram defaults and Admin settings enforces validation and persistence', async () => {
+  // Legacy seeded placeholder values automatically upgrade to official FIZAH.KNITS contacts
+  const upgraded = mergeWebsiteSettingsWithDefaults({
+    whatsappBusinessNumber: '923001234567',
+    whatsappDisplayNumber: '+92 300 123 4567',
+    instagramUrl: 'https://instagram.com/fizah.knits',
+  });
+  assert.equal(upgraded.whatsappBusinessNumber, '923275443502');
+  assert.equal(upgraded.whatsappDisplayNumber, '03275443502');
+  assert.equal(upgraded.instagramUrl, 'https://www.instagram.com/fizah.knits/');
+
+  const tempDb = path.join(os.tmpdir(), `fizah_social_test_${Date.now()}.db`);
+  const prevDbEnv = process.env.SQLITE_DB_PATH;
+  const prevMongo = process.env.MONGODB_URI;
+  delete process.env.MONGODB_URI;
+  process.env.SQLITE_DB_PATH = tempDb;
+
+  const app = await createApiApp();
+  const server = app.listen(0);
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Default storefront includes official WhatsApp & Instagram contact settings
+    const sfRes = await fetch(`${baseUrl}/api/storefront`);
+    assert.equal(sfRes.status, 200);
+    const sfData = (await sfRes.json()) as { settings: Record<string, string> };
+    assert.equal(sfData.settings.whatsappBusinessNumber, '923275443502');
+    assert.equal(sfData.settings.whatsappDisplayNumber, '03275443502');
+    assert.equal(sfData.settings.instagramUrl, 'https://www.instagram.com/fizah.knits/');
+    assert.equal(sfData.settings.instagramHandle, '@fizah.knits');
+    assert.equal(
+      sfData.settings.whatsappDefaultMessage,
+      'Hello FIZAH.KNITS! I would like to know more about your crochet products.'
+    );
+
+    // 2. Unauthenticated PUT /api/admin/settings is rejected with 401
+    const unauthRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsappBusinessNumber: '03001234567' }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    // 3. Setup admin and obtain session cookie
+    const setupRes = await fetch(`${baseUrl}/api/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'fizah14@gmail.com',
+        name: 'Fizah Admin',
+        password: 'StrongTestPassword123',
+      }),
+    });
+    assert.equal(setupRes.status, 201);
+    const rawCookie = setupRes.headers.get('set-cookie') || '';
+    const sessionCookie = rawCookie.split(';')[0];
+    assert.ok(sessionCookie.includes('fk_admin_sid='));
+
+    // 4. Reject invalid Instagram URL (non-Instagram or javascript: scheme) and invalid WhatsApp number
+    const badIgRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: sessionCookie,
+      },
+      body: JSON.stringify({ instagramUrl: 'https://evil.example.com/fake' }),
+    });
+    assert.equal(badIgRes.status, 400);
+
+    const badWaRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: sessionCookie,
+      },
+      body: JSON.stringify({ whatsappBusinessNumber: 'not-a-phone' }),
+    });
+    assert.equal(badWaRes.status, 400);
+
+    // 5. Valid update normalizes local WhatsApp format (03275443502 -> 923275443502) and persists to storefront
+    const updateRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: sessionCookie,
+      },
+      body: JSON.stringify({
+        whatsappBusinessNumber: '03219876543',
+        whatsappDisplayNumber: '03219876543',
+        instagramUrl: 'https://www.instagram.com/fizah.knits/',
+        instagramHandle: 'fizah.knits.studio',
+        whatsappDefaultMessage: 'Hello! Custom inquiry from test.',
+      }),
+    });
+    assert.equal(updateRes.status, 200);
+    const updatedBody = (await updateRes.json()) as { settings: Record<string, string> };
+    assert.equal(updatedBody.settings.whatsappBusinessNumber, '923219876543');
+    assert.equal(updatedBody.settings.instagramHandle, '@fizah.knits.studio');
+    assert.equal(
+      updatedBody.settings.whatsappDefaultMessage,
+      'Hello! Custom inquiry from test.'
+    );
+
+    const sfAfter = await fetch(`${baseUrl}/api/storefront`);
+    const sfAfterJson = (await sfAfter.json()) as { settings: Record<string, string> };
+    assert.equal(sfAfterJson.settings.whatsappBusinessNumber, '923219876543');
+    assert.equal(sfAfterJson.settings.whatsappDisplayNumber, '03219876543');
+    assert.equal(sfAfterJson.settings.instagramHandle, '@fizah.knits.studio');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevDbEnv !== undefined) process.env.SQLITE_DB_PATH = prevDbEnv;

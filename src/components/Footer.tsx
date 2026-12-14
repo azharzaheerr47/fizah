@@ -1,7 +1,12 @@
 import { STORE_CONFIG } from '../config/store';
 import type { CategoryRecord, PageRoute, WebsiteSettingsRecord } from '../types/shop';
-import { buildWhatsAppUrl } from '../utils/shopLogic';
+import {
+  buildGeneralWhatsAppMessage,
+  buildWhatsAppUrl,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
 import { BrandLogo } from './BrandLogo';
+import { InstagramIcon, WhatsAppIcon } from './SocialIcons';
 
 interface FooterProps {
   categories?: CategoryRecord[];
@@ -15,13 +20,13 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
   const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
   const waDisplay = settings?.whatsappDisplayNumber || STORE_CONFIG.whatsappDisplayNumber;
   const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
-  const igUrl = settings?.instagramUrl || STORE_CONFIG.instagramUrl;
+  const igUrl = sanitizeExternalUrl(settings?.instagramUrl, STORE_CONFIG.instagramUrl);
   const studioEmail = settings?.contactEmail || STORE_CONFIG.studioEmail;
   const studioLocation = settings?.studioLocation || STORE_CONFIG.studioLocation;
 
   const whatsappDirect = buildWhatsAppUrl(
     waNumber,
-    `Hello ${brandName}! I would love to inquire about a handmade crochet piece.`
+    buildGeneralWhatsAppMessage(settings?.whatsappDefaultMessage)
   );
 
   const popularCats = (categories || []).filter((c) => c.visible).slice(0, 4);
@@ -142,7 +147,7 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
 
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#76546A]">
-              Connect &amp; Ordering
+              Connect With Us
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-[#30262B]">
               <li>
@@ -150,9 +155,10 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
                   href={whatsappDirect}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#76546A]"
+                  className="inline-flex items-center gap-2 font-medium text-[#30262B] transition-colors hover:text-[#128C7E]"
                 >
-                  WhatsApp: {waDisplay}
+                  <WhatsAppIcon className="h-4 w-4 shrink-0 text-[#128C7E]" />
+                  <span>WhatsApp: {waDisplay}</span>
                 </a>
               </li>
               <li>
@@ -160,13 +166,25 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
                   href={igUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#76546A]"
+                  className="inline-flex items-center gap-2 font-medium text-[#30262B] transition-colors hover:text-[#76546A]"
                 >
-                  Instagram: {igHandle}
+                  <InstagramIcon className="h-4 w-4 shrink-0 text-[#76546A]" />
+                  <span>Instagram: {igHandle}</span>
                 </a>
               </li>
-              <li>Email: {studioEmail}</li>
-              <li>{studioLocation}</li>
+              <li>
+                <a
+                  href={igUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#C58F9D] bg-white px-3.5 py-1.5 text-xs font-medium text-[#76546A] transition-colors hover:bg-[#76546A] hover:text-white"
+                >
+                  <InstagramIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>DM Us on Instagram</span>
+                </a>
+              </li>
+              <li className="text-xs text-[#5C4A54]">Email: {studioEmail}</li>
+              <li className="text-xs text-[#5C4A54]">{studioLocation}</li>
             </ul>
           </div>
         </div>

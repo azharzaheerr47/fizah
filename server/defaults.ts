@@ -49,6 +49,7 @@ export function buildDefaultWebsiteSettings(): WebsiteSettingsRecord {
     contactEmail: STORE_CONFIG.studioEmail,
     whatsappBusinessNumber: STORE_CONFIG.whatsappBusinessNumber,
     whatsappDisplayNumber: STORE_CONFIG.whatsappDisplayNumber,
+    whatsappDefaultMessage: STORE_CONFIG.whatsappDefaultMessage,
     instagramHandle: STORE_CONFIG.instagramHandle,
     instagramUrl: STORE_CONFIG.instagramUrl,
     facebookUrl: 'https://facebook.com',
@@ -109,6 +110,67 @@ export function buildDefaultWebsiteSettings(): WebsiteSettingsRecord {
       })),
     },
   };
+}
+
+const LEGACY_PLACEHOLDER_WHATSAPP_BUSINESS = new Set([
+  '923001234567',
+  '+923001234567',
+  '03001234567',
+]);
+
+const LEGACY_PLACEHOLDER_WHATSAPP_DISPLAY = new Set([
+  '+92 300 123 4567',
+  '+923001234567',
+  '0300 1234567',
+  '03001234567',
+]);
+
+const LEGACY_PLACEHOLDER_INSTAGRAM_URLS = new Set([
+  'https://instagram.com/fizah.knits',
+  'http://instagram.com/fizah.knits',
+]);
+
+export function mergeWebsiteSettingsWithDefaults(
+  stored?: Partial<WebsiteSettingsRecord> | null
+): WebsiteSettingsRecord {
+  const defaults = buildDefaultWebsiteSettings();
+  if (!stored) return defaults;
+
+  const merged: WebsiteSettingsRecord = {
+    ...defaults,
+    ...stored,
+    homepageContent: {
+      ...defaults.homepageContent,
+      ...(stored.homepageContent || {}),
+    },
+  };
+
+  if (
+    !merged.whatsappBusinessNumber ||
+    LEGACY_PLACEHOLDER_WHATSAPP_BUSINESS.has(merged.whatsappBusinessNumber.trim())
+  ) {
+    merged.whatsappBusinessNumber = defaults.whatsappBusinessNumber;
+  }
+
+  if (
+    !merged.whatsappDisplayNumber ||
+    LEGACY_PLACEHOLDER_WHATSAPP_DISPLAY.has(merged.whatsappDisplayNumber.trim())
+  ) {
+    merged.whatsappDisplayNumber = defaults.whatsappDisplayNumber;
+  }
+
+  if (
+    !merged.instagramUrl ||
+    LEGACY_PLACEHOLDER_INSTAGRAM_URLS.has(merged.instagramUrl.trim())
+  ) {
+    merged.instagramUrl = defaults.instagramUrl;
+  }
+
+  if (!merged.whatsappDefaultMessage || !merged.whatsappDefaultMessage.trim()) {
+    merged.whatsappDefaultMessage = defaults.whatsappDefaultMessage;
+  }
+
+  return merged;
 }
 
 export function sanitizeNoSqlPayload<T>(value: T): T {

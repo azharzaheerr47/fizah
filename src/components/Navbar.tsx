@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
+import { STORE_CONFIG } from '../config/store';
 import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
+import {
+  buildGeneralWhatsAppMessage,
+  buildWhatsAppUrl,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
 import { BrandLogo } from './BrandLogo';
+import { InstagramIcon, WhatsAppIcon } from './SocialIcons';
 
 interface NavbarProps {
   currentRoute: PageRoute;
@@ -75,6 +82,13 @@ export function Navbar({
 
   const announcement = settings?.storeAnnouncement?.trim();
   const storePaused = settings && settings.storeAvailable === false;
+  const igUrl = sanitizeExternalUrl(settings?.instagramUrl, STORE_CONFIG.instagramUrl);
+  const waNumber =
+    settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const waUrl = buildWhatsAppUrl(
+    waNumber,
+    buildGeneralWhatsAppMessage(settings?.whatsappDefaultMessage)
+  );
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#EBDCE1] bg-[#FFF9F3]/95 backdrop-blur-sm">
@@ -168,6 +182,17 @@ export function Navbar({
             )}
           </button>
 
+          <a
+            href={igUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden h-9 w-9 items-center justify-center rounded-full text-[#30262B] transition-colors hover:bg-[#F5E6EA] hover:text-[#76546A] focus-visible:outline-2 focus-visible:outline-[#76546A] sm:inline-flex sm:h-10 sm:w-10"
+            aria-label="DM Us on Instagram"
+            title="DM Us on Instagram"
+          >
+            <InstagramIcon className="h-[18px] w-[18px]" />
+          </a>
+
           <button
             type="button"
             onClick={onOpenCart}
@@ -205,6 +230,29 @@ export function Navbar({
                 </button>
               );
             })}
+
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#EBDCE1] pt-3">
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#128C7E]/10 px-3 py-2 text-xs font-medium text-[#0F766A] hover:bg-[#128C7E]/20"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                <span>WhatsApp</span>
+              </a>
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#F5E6EA] px-3 py-2 text-xs font-medium text-[#76546A] hover:bg-[#EBDCE1]"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0" />
+                <span>DM Us on Instagram</span>
+              </a>
+            </div>
           </div>
         </nav>
       )}

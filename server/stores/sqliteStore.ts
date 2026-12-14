@@ -38,6 +38,7 @@ import {
   buildDefaultCategories,
   buildDefaultCollections,
   buildDefaultWebsiteSettings,
+  mergeWebsiteSettingsWithDefaults,
 } from '../defaults.ts';
 import {
   buildAnalyticsOverview,
@@ -1716,20 +1717,12 @@ export class SqliteStore implements StoreRepository {
     const row = this.db
       .prepare('SELECT value FROM settings WHERE key = ?')
       .get('store_config') as { value: string } | undefined;
-    const defaults = buildDefaultWebsiteSettings();
-    if (!row) return defaults;
+    if (!row) return buildDefaultWebsiteSettings();
     try {
       const parsed = JSON.parse(row.value) as Partial<WebsiteSettingsRecord>;
-      return {
-        ...defaults,
-        ...parsed,
-        homepageContent: {
-          ...defaults.homepageContent,
-          ...(parsed.homepageContent || {}),
-        },
-      };
+      return mergeWebsiteSettingsWithDefaults(parsed);
     } catch {
-      return defaults;
+      return buildDefaultWebsiteSettings();
     }
   }
 

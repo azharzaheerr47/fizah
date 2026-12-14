@@ -1097,11 +1097,12 @@ var init_store = __esm({
     STORE_CONFIG = {
       brandName: "FIZAH.KNITS",
       tagline: "HANDMADE WITH LOVE",
-      // Configurable WhatsApp business number (international format without +)
-      whatsappBusinessNumber: "923001234567",
-      whatsappDisplayNumber: "+92 300 123 4567",
+      // Official WhatsApp business number (international format without + or leading 0)
+      whatsappBusinessNumber: "923275443502",
+      whatsappDisplayNumber: "03275443502",
+      whatsappDefaultMessage: "Hello FIZAH.KNITS! I would like to know more about your crochet products.",
       instagramHandle: "@fizah.knits",
-      instagramUrl: "https://instagram.com/fizah.knits",
+      instagramUrl: "https://www.instagram.com/fizah.knits/",
       studioEmail: "hello@fizahknits.studio",
       studioLocation: "Lahore & Nationwide Delivery across Pakistan",
       currencyCode: "PKR",
@@ -1146,6 +1147,7 @@ function buildDefaultWebsiteSettings() {
     contactEmail: STORE_CONFIG.studioEmail,
     whatsappBusinessNumber: STORE_CONFIG.whatsappBusinessNumber,
     whatsappDisplayNumber: STORE_CONFIG.whatsappDisplayNumber,
+    whatsappDefaultMessage: STORE_CONFIG.whatsappDefaultMessage,
     instagramHandle: STORE_CONFIG.instagramHandle,
     instagramUrl: STORE_CONFIG.instagramUrl,
     facebookUrl: "https://facebook.com",
@@ -1198,6 +1200,31 @@ function buildDefaultWebsiteSettings() {
     }
   };
 }
+function mergeWebsiteSettingsWithDefaults(stored) {
+  const defaults = buildDefaultWebsiteSettings();
+  if (!stored) return defaults;
+  const merged = {
+    ...defaults,
+    ...stored,
+    homepageContent: {
+      ...defaults.homepageContent,
+      ...stored.homepageContent || {}
+    }
+  };
+  if (!merged.whatsappBusinessNumber || LEGACY_PLACEHOLDER_WHATSAPP_BUSINESS.has(merged.whatsappBusinessNumber.trim())) {
+    merged.whatsappBusinessNumber = defaults.whatsappBusinessNumber;
+  }
+  if (!merged.whatsappDisplayNumber || LEGACY_PLACEHOLDER_WHATSAPP_DISPLAY.has(merged.whatsappDisplayNumber.trim())) {
+    merged.whatsappDisplayNumber = defaults.whatsappDisplayNumber;
+  }
+  if (!merged.instagramUrl || LEGACY_PLACEHOLDER_INSTAGRAM_URLS.has(merged.instagramUrl.trim())) {
+    merged.instagramUrl = defaults.instagramUrl;
+  }
+  if (!merged.whatsappDefaultMessage || !merged.whatsappDefaultMessage.trim()) {
+    merged.whatsappDefaultMessage = defaults.whatsappDefaultMessage;
+  }
+  return merged;
+}
 function sanitizeNoSqlPayload(value) {
   if (Array.isArray(value)) {
     return value.map((item) => sanitizeNoSqlPayload(item));
@@ -1235,10 +1262,26 @@ function escapeCsvCell(value) {
   }
   return str;
 }
+var LEGACY_PLACEHOLDER_WHATSAPP_BUSINESS, LEGACY_PLACEHOLDER_WHATSAPP_DISPLAY, LEGACY_PLACEHOLDER_INSTAGRAM_URLS;
 var init_defaults = __esm({
   "server/defaults.ts"() {
     init_products();
     init_store();
+    LEGACY_PLACEHOLDER_WHATSAPP_BUSINESS = /* @__PURE__ */ new Set([
+      "923001234567",
+      "+923001234567",
+      "03001234567"
+    ]);
+    LEGACY_PLACEHOLDER_WHATSAPP_DISPLAY = /* @__PURE__ */ new Set([
+      "+92 300 123 4567",
+      "+923001234567",
+      "0300 1234567",
+      "03001234567"
+    ]);
+    LEGACY_PLACEHOLDER_INSTAGRAM_URLS = /* @__PURE__ */ new Set([
+      "https://instagram.com/fizah.knits",
+      "http://instagram.com/fizah.knits"
+    ]);
   }
 });
 
@@ -1497,6 +1540,38 @@ function validateCheckoutForm(details) {
     errors.contactPreference = "Please select how you prefer to be contacted.";
   }
   return errors;
+}
+function normalizeWhatsAppBusinessNumber(raw) {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, "");
+  if (!cleaned) return null;
+  const pkMatch = cleaned.match(/^(?:\+?92|0092|0)(3\d{9})$/);
+  if (pkMatch) {
+    return `92${pkMatch[1]}`;
+  }
+  const digits = cleaned.replace(/^\+/, "");
+  if (/^[1-9]\d{9,14}$/.test(digits)) {
+    return digits;
+  }
+  return null;
+}
+function isValidInstagramUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return host === "instagram.com" || host === "www.instagram.com";
+  } catch {
+    return false;
+  }
+}
+function normalizeInstagramHandle(raw) {
+  const trimmed = raw.trim().replace(/\s+/g, "");
+  if (!trimmed) return STORE_CONFIG.instagramHandle;
+  return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
 }
 var init_shopLogic = __esm({
   "src/utils/shopLogic.ts"() {
@@ -2801,20 +2876,12 @@ var init_sqliteStore = __esm({
       }
       async getSettings() {
         const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get("store_config");
-        const defaults = buildDefaultWebsiteSettings();
-        if (!row) return defaults;
+        if (!row) return buildDefaultWebsiteSettings();
         try {
           const parsed = JSON.parse(row.value);
-          return {
-            ...defaults,
-            ...parsed,
-            homepageContent: {
-              ...defaults.homepageContent,
-              ...parsed.homepageContent || {}
-            }
-          };
+          return mergeWebsiteSettingsWithDefaults(parsed);
         } catch {
-          return defaults;
+          return buildDefaultWebsiteSettings();
         }
       }
       async updateSettings(patch) {
@@ -4829,16 +4896,8 @@ var MongoStore = class _MongoStore {
     if (!doc) {
       return buildDefaultWebsiteSettings();
     }
-    const defaults = buildDefaultWebsiteSettings();
     const stored = doc.data || {};
-    return {
-      ...defaults,
-      ...stored,
-      homepageContent: {
-        ...defaults.homepageContent,
-        ...stored.homepageContent || {}
-      }
-    };
+    return mergeWebsiteSettingsWithDefaults(stored);
   }
   async updateSettings(patch) {
     const current = await this.getSettings();
@@ -5333,6 +5392,7 @@ async function createApiApp() {
         store.getSettings(),
         store.listReviews("APPROVED")
       ]);
+      res.setHeader("Cache-Control", "no-store");
       res.json({ products, categories, collections, settings, reviews });
     } catch (err) {
       next(err);
@@ -6867,8 +6927,88 @@ async function createApiApp() {
   });
   app.put("/api/admin/settings", requireAdminAuth, requirePasswordUpdated, async (req, res, next) => {
     try {
-      const patch = req.body;
-      const updated = await store.updateSettings(patch);
+      if (!verifyMutationOrigin(req)) {
+        res.status(403).json({ error: "Cross-origin request blocked." });
+        return;
+      }
+      const rawPatch = sanitizeNoSqlPayload(
+        req.body && typeof req.body === "object" ? req.body : {}
+      );
+      const cleanPatch = { ...rawPatch };
+      if (rawPatch.whatsappBusinessNumber !== void 0) {
+        const normalizedWa = normalizeWhatsAppBusinessNumber(
+          String(rawPatch.whatsappBusinessNumber || "")
+        );
+        if (!normalizedWa) {
+          res.status(400).json({
+            error: "Please provide a valid WhatsApp phone number (e.g. 03275443502 or 923275443502)."
+          });
+          return;
+        }
+        cleanPatch.whatsappBusinessNumber = normalizedWa;
+      }
+      if (rawPatch.whatsappDisplayNumber !== void 0) {
+        const displayWa = String(rawPatch.whatsappDisplayNumber || "").trim();
+        if (!/^[\d+\s\-()]{7,25}$/.test(displayWa)) {
+          res.status(400).json({
+            error: "Please provide a valid WhatsApp display phone number (e.g. 03275443502)."
+          });
+          return;
+        }
+        cleanPatch.whatsappDisplayNumber = displayWa;
+      }
+      if (rawPatch.whatsappDefaultMessage !== void 0) {
+        const msg = String(rawPatch.whatsappDefaultMessage || "").trim();
+        if (msg.length > 300) {
+          res.status(400).json({
+            error: "WhatsApp prefilled message must be 300 characters or fewer."
+          });
+          return;
+        }
+        cleanPatch.whatsappDefaultMessage = msg;
+      }
+      if (rawPatch.instagramUrl !== void 0) {
+        const igUrl = String(rawPatch.instagramUrl || "").trim();
+        if (!isValidInstagramUrl(igUrl)) {
+          res.status(400).json({
+            error: "Please provide a valid Instagram profile URL (e.g. https://www.instagram.com/fizah.knits/)."
+          });
+          return;
+        }
+        cleanPatch.instagramUrl = new URL(igUrl).toString();
+      }
+      if (rawPatch.instagramHandle !== void 0) {
+        const igHandle = normalizeInstagramHandle(String(rawPatch.instagramHandle || ""));
+        if (!/^@[a-zA-Z0-9._]{2,40}$/.test(igHandle)) {
+          res.status(400).json({
+            error: "Please provide a valid Instagram display username (e.g. @fizah.knits)."
+          });
+          return;
+        }
+        cleanPatch.instagramHandle = igHandle;
+      }
+      if (rawPatch.contactEmail !== void 0) {
+        const email = normalizeEmail(String(rawPatch.contactEmail || ""));
+        if (!isValidEmailAddress(email)) {
+          res.status(400).json({ error: "Please provide a valid studio contact email address." });
+          return;
+        }
+        cleanPatch.contactEmail = email;
+      }
+      if (rawPatch.facebookUrl !== void 0 && String(rawPatch.facebookUrl || "").trim()) {
+        const fbRaw = String(rawPatch.facebookUrl).trim();
+        try {
+          const parsed = new URL(fbRaw);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+            throw new Error("Invalid scheme");
+          }
+          cleanPatch.facebookUrl = parsed.toString();
+        } catch {
+          res.status(400).json({ error: "Please provide a valid Facebook URL." });
+          return;
+        }
+      }
+      const updated = await store.updateSettings(cleanPatch);
       await store.logActivity({
         adminId: req.adminUser.id,
         adminEmail: req.adminUser.email,

@@ -6,6 +6,12 @@ import {
   TULIP_BOUQUET_IMAGE,
 } from '../catalog/products';
 import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
+import {
+  buildGeneralWhatsAppMessage,
+  buildWhatsAppUrl,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
+import { InstagramIcon, WhatsAppIcon } from '../components/SocialIcons';
 
 interface AboutPageProps {
   settings?: WebsiteSettingsRecord | null;
@@ -46,6 +52,16 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
     hp?.aboutBody2 ||
     'What started as handmade daisy totes and crocheted tulip gifts for close friends grew into an independent crochet boutique celebrating slow craft, gentle color palettes, and pieces meant to be kept for years.';
   const heroImage = hp?.heroImage || HERO_IMAGE;
+  const waNumber =
+    settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const waUrl = buildWhatsAppUrl(
+    waNumber,
+    buildGeneralWhatsAppMessage(settings?.whatsappDefaultMessage)
+  );
+  const igUrl = sanitizeExternalUrl(
+    settings?.instagramUrl,
+    STORE_CONFIG.instagramUrl
+  );
 
   return (
     <div>
@@ -155,6 +171,24 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
               >
                 Request Custom Order
               </button>
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#76546A] bg-white px-5 py-3 text-sm font-medium text-[#76546A] transition-colors hover:bg-[#F5E6EA]"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0" />
+                <span>DM Us on Instagram</span>
+              </a>
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#128C7E]/30 bg-white px-5 py-3 text-sm font-medium text-[#0F766A] transition-colors hover:bg-[#128C7E]/10"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0 text-[#128C7E]" />
+                <span>Chat on WhatsApp</span>
+              </a>
             </div>
           </div>
         </div>

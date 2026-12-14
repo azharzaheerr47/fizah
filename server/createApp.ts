@@ -50,8 +50,11 @@ import type {
 import {
   getEffectiveProductPrice,
   isValidEmailAddress,
+  isValidInstagramUrl,
   normalizeCheckoutDetails,
   normalizeEmail,
+  normalizeInstagramHandle,
+  normalizeWhatsAppBusinessNumber,
   validateCheckoutForm,
 } from '../src/utils/shopLogic.ts';
 
@@ -421,6 +424,7 @@ export async function createApiApp(): Promise<Express> {
         store.getSettings(),
         store.listReviews('APPROVED'),
       ]);
+      res.setHeader('Cache-Control', 'no-store');
       res.json({ products, categories, collections, settings, reviews });
     } catch (err) {
       next(err);
@@ -2180,8 +2184,98 @@ export async function createApiApp(): Promise<Express> {
 
   app.put('/api/admin/settings', requireAdminAuth, requirePasswordUpdated, async (req: AuthenticatedRequest, res, next) => {
     try {
-      const patch = req.body as Record<string, unknown>;
-      const updated = await store.updateSettings(patch);
+      if (!verifyMutationOrigin(req)) {
+        res.status(403).json({ error: 'Cross-origin request blocked.' });
+        return;
+      }
+      const rawPatch = sanitizeNoSqlPayload(
+        (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
+      );
+      const cleanPatch: Record<string, unknown> = { ...rawPatch };
+
+      if (rawPatch.whatsappBusinessNumber !== undefined) {
+        const normalizedWa = normalizeWhatsAppBusinessNumber(
+          String(rawPatch.whatsappBusinessNumber || '')
+        );
+        if (!normalizedWa) {
+          res.status(400).json({
+            error:
+              'Please provide a valid WhatsApp phone number (e.g. 03275443502 or 923275443502).',
+          });
+          return;
+        }
+        cleanPatch.whatsappBusinessNumber = normalizedWa;
+      }
+
+      if (rawPatch.whatsappDisplayNumber !== undefined) {
+        const displayWa = String(rawPatch.whatsappDisplayNumber || '').trim();
+        if (!/^[\d+\s\-()]{7,25}$/.test(displayWa)) {
+          res.status(400).json({
+            error: 'Please provide a valid WhatsApp display phone number (e.g. 03275443502).',
+          });
+          return;
+        }
+        cleanPatch.whatsappDisplayNumber = displayWa;
+      }
+
+      if (rawPatch.whatsappDefaultMessage !== undefined) {
+        const msg = String(rawPatch.whatsappDefaultMessage || '').trim();
+        if (msg.length > 300) {
+          res.status(400).json({
+            error: 'WhatsApp prefilled message must be 300 characters or fewer.',
+          });
+          return;
+        }
+        cleanPatch.whatsappDefaultMessage = msg;
+      }
+
+      if (rawPatch.instagramUrl !== undefined) {
+        const igUrl = String(rawPatch.instagramUrl || '').trim();
+        if (!isValidInstagramUrl(igUrl)) {
+          res.status(400).json({
+            error:
+              'Please provide a valid Instagram profile URL (e.g. https://www.instagram.com/fizah.knits/).',
+          });
+          return;
+        }
+        cleanPatch.instagramUrl = new URL(igUrl).toString();
+      }
+
+      if (rawPatch.instagramHandle !== undefined) {
+        const igHandle = normalizeInstagramHandle(String(rawPatch.instagramHandle || ''));
+        if (!/^@[a-zA-Z0-9._]{2,40}$/.test(igHandle)) {
+          res.status(400).json({
+            error: 'Please provide a valid Instagram display username (e.g. @fizah.knits).',
+          });
+          return;
+        }
+        cleanPatch.instagramHandle = igHandle;
+      }
+
+      if (rawPatch.contactEmail !== undefined) {
+        const email = normalizeEmail(String(rawPatch.contactEmail || ''));
+        if (!isValidEmailAddress(email)) {
+          res.status(400).json({ error: 'Please provide a valid studio contact email address.' });
+          return;
+        }
+        cleanPatch.contactEmail = email;
+      }
+
+      if (rawPatch.facebookUrl !== undefined && String(rawPatch.facebookUrl || '').trim()) {
+        const fbRaw = String(rawPatch.facebookUrl).trim();
+        try {
+          const parsed = new URL(fbRaw);
+          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            throw new Error('Invalid scheme');
+          }
+          cleanPatch.facebookUrl = parsed.toString();
+        } catch {
+          res.status(400).json({ error: 'Please provide a valid Facebook URL.' });
+          return;
+        }
+      }
+
+      const updated = await store.updateSettings(cleanPatch);
       await store.logActivity({
         adminId: req.adminUser!.id,
         adminEmail: req.adminUser!.email,

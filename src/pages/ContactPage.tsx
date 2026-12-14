@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  Instagram,
   Mail,
   MapPin,
-  MessageCircle,
   Sparkles,
 } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import type { WebsiteSettingsRecord } from '../types/shop';
-import { buildWhatsAppUrl } from '../utils/shopLogic';
+import {
+  buildGeneralWhatsAppMessage,
+  buildWhatsAppUrl,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
+import { InstagramIcon, WhatsAppIcon } from '../components/SocialIcons';
 
 interface ContactPageProps {
   settings?: WebsiteSettingsRecord | null;
@@ -65,17 +68,16 @@ export function ContactPage({ settings }: ContactPageProps) {
   const [customError, setCustomError] = useState<string | null>(null);
   const [submittingCustom, setSubmittingCustom] = useState(false);
 
-  const brandName = settings?.brandName || STORE_CONFIG.brandName;
   const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
   const waDisplay = settings?.whatsappDisplayNumber || STORE_CONFIG.whatsappDisplayNumber;
-  const igUrl = settings?.instagramUrl || STORE_CONFIG.instagramUrl;
+  const igUrl = sanitizeExternalUrl(settings?.instagramUrl, STORE_CONFIG.instagramUrl);
   const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
   const studioEmail = settings?.contactEmail || STORE_CONFIG.studioEmail;
   const studioLocation = settings?.studioLocation || STORE_CONFIG.studioLocation;
 
   const whatsappInquiryUrl = buildWhatsAppUrl(
     waNumber,
-    `Hello ${brandName}! I have a question / custom crochet request.`
+    buildGeneralWhatsAppMessage(settings?.whatsappDefaultMessage)
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -144,14 +146,86 @@ export function ContactPage({ settings }: ContactPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
+      <section className="mb-12 rounded-2xl border border-[#EBDCE1] bg-[#F5E6EA]/60 p-6 sm:p-8">
+        <div className="max-w-2xl">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
+            {settings?.brandName || STORE_CONFIG.brandName} · Direct Contact
+          </p>
+          <h1 className="mt-2 font-display text-4xl font-semibold text-[#30262B] sm:text-5xl">
+            Let&apos;s Get in Touch!
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
+            Have a question about our handmade creations? Want to customize a product or discuss an order? We&apos;d love to hear from you!
+          </p>
+        </div>
+
+        <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-2xl border border-[#EBDCE1] bg-white p-6">
+            <div>
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#128C7E]/10 text-[#128C7E]">
+                <WhatsAppIcon className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 font-display text-2xl font-semibold text-[#30262B]">
+                Chat With Us on WhatsApp
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#5C4A54]">
+                Have a question? Message us directly on WhatsApp.
+              </p>
+              <p className="mt-3 text-sm font-semibold tabular-nums text-[#30262B]">
+                {waDisplay}
+              </p>
+            </div>
+            <div className="mt-5">
+              <a
+                href={whatsappInquiryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0F766A]"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                <span>Start WhatsApp Chat</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl border border-[#EBDCE1] bg-white p-6">
+            <div>
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#F5E6EA] text-[#76546A]">
+                <InstagramIcon className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 font-display text-2xl font-semibold text-[#30262B]">
+                Follow Us on Instagram
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#5C4A54]">
+                Explore our latest crochet creations, discover new designs, and send us a DM.
+              </p>
+              <p className="mt-3 text-sm font-semibold text-[#76546A]">
+                {igHandle}
+              </p>
+            </div>
+            <div className="mt-5">
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#76546A] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0" />
+                <span>DM Us on Instagram</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div className="max-w-2xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
-          Get in Touch
+          Bespoke Crochet Requests
         </p>
-        <h1 className="mt-2 font-display text-4xl font-semibold text-[#30262B] sm:text-5xl">
+        <h2 className="mt-2 font-display text-3xl font-semibold text-[#30262B] sm:text-4xl">
           Custom Orders &amp; Studio Inquiries
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
+        </h2>
+        <p className="mt-2.5 text-sm leading-relaxed text-[#5C4A54] sm:text-base">
           Dreaming of a cardigan in a bespoke shade, a bridal bouquet keepsake, or a custom amigurumi gift? Submit a bespoke crochet request below or message our WhatsApp studio directly.
         </p>
       </div>
@@ -195,26 +269,37 @@ export function ContactPage({ settings }: ContactPageProps) {
                 <p className="mx-auto mt-2 max-w-md text-sm text-[#5C4A54]">
                   Thank you, {customForm.customerName}! Our studio will review your custom crochet idea and reach out on {customForm.phone} or {customForm.email} with yarn options and a quote.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomResultNum(null);
-                    setCustomForm({
-                      customerName: '',
-                      phone: '',
-                      email: '',
-                      productIdea: '',
-                      preferredColor: '',
-                      preferredSize: '',
-                      budget: '',
-                      referenceImageUrl: '',
-                      instructions: '',
-                    });
-                  }}
-                  className="mt-6 rounded-full border border-[#C58F9D] px-6 py-2.5 text-sm font-medium text-[#30262B] hover:bg-[#F5E6EA]"
-                >
-                  Submit Another Custom Idea
-                </button>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomResultNum(null);
+                      setCustomForm({
+                        customerName: '',
+                        phone: '',
+                        email: '',
+                        productIdea: '',
+                        preferredColor: '',
+                        preferredSize: '',
+                        budget: '',
+                        referenceImageUrl: '',
+                        instructions: '',
+                      });
+                    }}
+                    className="rounded-full border border-[#C58F9D] px-6 py-2.5 text-sm font-medium text-[#30262B] hover:bg-[#F5E6EA]"
+                  >
+                    Submit Another Custom Idea
+                  </button>
+                  <a
+                    href={igUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#76546A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#5E4154]"
+                  >
+                    <InstagramIcon className="h-4 w-4 shrink-0" />
+                    <span>DM Us on Instagram</span>
+                  </a>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleCustomSubmit} noValidate className="space-y-4">
@@ -498,20 +583,31 @@ export function ContactPage({ settings }: ContactPageProps) {
             <p className="mt-2 text-sm leading-relaxed text-[#5C4A54]">
               The quickest way to pick custom yarn colors, check preparation lead times, or share gift notes.
             </p>
-            <a
-              href={whatsappInquiryUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
-            >
-              <MessageCircle className="h-4 w-4" />
-              <span>Chat on WhatsApp ({waDisplay})</span>
-            </a>
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              <a
+                href={whatsappInquiryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0F766A]"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                <span>Chat on WhatsApp ({waDisplay})</span>
+              </a>
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#76546A] bg-white px-5 py-2.5 text-sm font-medium text-[#76546A] transition-colors hover:bg-[#76546A] hover:text-white"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0" />
+                <span>DM Us on Instagram</span>
+              </a>
+            </div>
           </div>
 
           <div className="space-y-4 rounded-2xl border border-[#EBDCE1] bg-white p-6 text-sm text-[#30262B]">
             <div className="flex items-start gap-3">
-              <Instagram className="mt-0.5 h-4 w-4 shrink-0 text-[#C58F9D]" />
+              <InstagramIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#76546A]" />
               <div>
                 <p className="font-semibold text-[#30262B]">Instagram</p>
                 <a

@@ -1,4 +1,4 @@
-import { ArrowRight, Instagram, Star } from 'lucide-react';
+import { ArrowRight, Star } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import {
   FEATURED_CATEGORIES,
@@ -14,8 +14,14 @@ import type {
   ReviewRecord,
   WebsiteSettingsRecord,
 } from '../types/shop';
+import {
+  buildGeneralWhatsAppMessage,
+  buildWhatsAppUrl,
+  sanitizeExternalUrl,
+} from '../utils/shopLogic';
 import { ProductCard } from '../components/ProductCard';
 import { ProductMedia } from '../components/ProductMedia';
+import { InstagramIcon, WhatsAppIcon } from '../components/SocialIcons';
 
 interface HomePageProps {
   products: Product[];
@@ -80,6 +86,17 @@ export function HomePage({
 
   const approvedReviews = (reviews || []).filter((r) => r.status === 'APPROVED').slice(0, 3);
   const showingSampleReviews = approvedReviews.length === 0;
+  const waNumber =
+    settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const waUrl = buildWhatsAppUrl(
+    waNumber,
+    buildGeneralWhatsAppMessage(settings?.whatsappDefaultMessage)
+  );
+  const igUrl = sanitizeExternalUrl(
+    settings?.instagramUrl,
+    STORE_CONFIG.instagramUrl
+  );
+  const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
 
   return (
     <div>
@@ -392,15 +409,18 @@ export function HomePage({
                 Studio Diary &amp; Styling Notes
               </h2>
             </div>
-            <a
-              href={settings?.instagramUrl || STORE_CONFIG.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-[#C58F9D] bg-white px-5 py-2.5 text-xs font-medium text-[#30262B] transition-colors hover:border-[#76546A] hover:text-[#76546A]"
-            >
-              <Instagram className="h-4 w-4" />
-              <span>Follow {settings?.instagramHandle || STORE_CONFIG.instagramHandle}</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#76546A] bg-white px-5 py-2.5 text-xs font-medium text-[#76546A] transition-colors hover:bg-[#76546A] hover:text-white"
+              >
+                <InstagramIcon className="h-4 w-4 shrink-0" />
+                <span>DM Us on Instagram</span>
+              </a>
+              <span className="text-xs font-medium text-[#5C4A54]">{igHandle}</span>
+            </div>
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -430,6 +450,41 @@ export function HomePage({
                 </div>
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 8. DIRECT CONTACT CTA */}
+      <section className="border-t border-[#EBDCE1] bg-[#FFF9F3]">
+        <div className="mx-auto max-w-4xl px-4 py-14 text-center sm:px-6 md:py-18 lg:px-8">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
+            {settings?.brandName || STORE_CONFIG.brandName} · Direct Studio Support
+          </p>
+          <h2 className="mt-2 font-display text-3xl font-semibold text-[#30262B] [text-wrap:balance] sm:text-4xl">
+            We&apos;d Love to Hear From You!
+          </h2>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-[#5C4A54] sm:text-base">
+            Whether you have a question, need a custom crochet creation, or simply want to say hello, we&apos;re just a message away.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#0F766A]"
+            >
+              <WhatsAppIcon className="h-4 w-4 shrink-0" />
+              <span>Chat on WhatsApp</span>
+            </a>
+            <a
+              href={igUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-[#76546A] bg-[#F5E6EA] px-6 py-3 text-sm font-medium text-[#76546A] transition-colors hover:bg-[#76546A] hover:text-white"
+            >
+              <InstagramIcon className="h-4 w-4 shrink-0" />
+              <span>Message Us on Instagram</span>
+            </a>
           </div>
         </div>
       </section>

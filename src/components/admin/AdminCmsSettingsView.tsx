@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Eye, Save, Shield, Trash2, Upload, X } from 'lucide-react';
 import type {
   AdminActivityLogRecord,
@@ -31,6 +31,10 @@ export function AdminCmsSettingsView({
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
 
   // Media upload
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -409,7 +413,7 @@ export function AdminCmsSettingsView({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="space-y-4 rounded-2xl border border-[#EBDCE1] bg-white p-6">
             <h2 className="font-display text-2xl font-semibold text-[#30262B]">
-              Brand, Contact &amp; Socials
+              Brand &amp; Storefront Identity
             </h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -435,53 +439,16 @@ export function AdminCmsSettingsView({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
-                  Studio Email
-                </label>
-                <input
-                  type="email"
-                  value={draft.contactEmail}
-                  onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
-                  WhatsApp Display
-                </label>
-                <input
-                  type="text"
-                  value={draft.whatsappDisplayNumber}
-                  onChange={(e) => setDraft({ ...draft, whatsappDisplayNumber: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
-                  Instagram Handle
-                </label>
-                <input
-                  type="text"
-                  value={draft.instagramHandle}
-                  onChange={(e) => setDraft({ ...draft, instagramHandle: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
-                  Instagram URL
-                </label>
-                <input
-                  type="url"
-                  value={draft.instagramUrl}
-                  onChange={(e) => setDraft({ ...draft, instagramUrl: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                Studio Email
+              </label>
+              <input
+                type="email"
+                value={draft.contactEmail}
+                onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
@@ -568,6 +535,126 @@ export function AdminCmsSettingsView({
               className="rounded-full bg-[#76546A] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#5E4154]"
             >
               {saving ? 'Saving Settings...' : 'Save Website Settings'}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-4 rounded-2xl border border-[#EBDCE1] bg-white p-6">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[#30262B]">
+              Social Media &amp; Contact Settings
+            </h2>
+            <p className="mt-1 text-xs text-[#5C4A54]">
+              Manage the live WhatsApp chat number, prefilled inquiry message, and Instagram profile shown across the storefront, floating button, footer, and product pages.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="settings-whatsapp-phone"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+              >
+                WhatsApp Phone Number
+              </label>
+              <input
+                id="settings-whatsapp-phone"
+                type="text"
+                value={draft.whatsappBusinessNumber}
+                onChange={(e) =>
+                  setDraft({ ...draft, whatsappBusinessNumber: e.target.value })
+                }
+                placeholder="923275443502 or 03275443502"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-[11px] text-[#5C4A54]">
+                Normalized automatically to international format without leading zero (e.g. 923275443502).
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-whatsapp-display"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+              >
+                Contact Display Number
+              </label>
+              <input
+                id="settings-whatsapp-display"
+                type="text"
+                value={draft.whatsappDisplayNumber}
+                onChange={(e) =>
+                  setDraft({ ...draft, whatsappDisplayNumber: e.target.value })
+                }
+                placeholder="03275443502"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-instagram-url"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+              >
+                Instagram Profile URL
+              </label>
+              <input
+                id="settings-instagram-url"
+                type="url"
+                value={draft.instagramUrl}
+                onChange={(e) => setDraft({ ...draft, instagramUrl: e.target.value })}
+                placeholder="https://www.instagram.com/fizah.knits/"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings-instagram-handle"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+              >
+                Instagram Display Username
+              </label>
+              <input
+                id="settings-instagram-handle"
+                type="text"
+                value={draft.instagramHandle}
+                onChange={(e) =>
+                  setDraft({ ...draft, instagramHandle: e.target.value })
+                }
+                placeholder="@fizah.knits"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-whatsapp-message"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]"
+            >
+              WhatsApp Prefilled Message
+            </label>
+            <textarea
+              id="settings-whatsapp-message"
+              rows={2}
+              value={draft.whatsappDefaultMessage || ''}
+              onChange={(e) =>
+                setDraft({ ...draft, whatsappDefaultMessage: e.target.value })
+              }
+              placeholder="Hello FIZAH.KNITS! I would like to know more about your crochet products."
+              className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#76546A] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#5E4154]"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{saving ? 'Saving Contact Settings...' : 'Save Contact & Social Settings'}</span>
             </button>
           </div>
         </div>

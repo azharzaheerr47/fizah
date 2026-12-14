@@ -25,6 +25,7 @@ import type {
   WebsiteSettingsRecord,
 } from '../types/shop';
 import {
+  buildOrderInquiryWhatsAppMessage,
   buildWhatsAppOrderMessage,
   buildWhatsAppUrl,
   calculateCartSubtotal,
@@ -37,6 +38,7 @@ import {
   validateCheckoutForm,
 } from '../utils/shopLogic';
 import { ProductMedia } from '../components/ProductMedia';
+import { WhatsAppIcon } from '../components/SocialIcons';
 
 interface CheckoutPageProps {
   items: CartItem[];
@@ -547,6 +549,22 @@ export function CheckoutPage({
           {trackedOrder.estimatedDelivery && (
             <p className="mt-1">Estimated Delivery: {trackedOrder.estimatedDelivery}</p>
           )}
+          {trackedOrder.orderNumber && (
+            <div className="mt-3">
+              <a
+                href={buildWhatsAppUrl(
+                  waNumber,
+                  buildOrderInquiryWhatsAppMessage(String(trackedOrder.orderNumber))
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#128C7E] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#0F766A]"
+              >
+                <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Inquire About Order {trackedOrder.orderNumber}</span>
+              </a>
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -703,6 +721,18 @@ export function CheckoutPage({
                 <span>Send Copy via WhatsApp</span>
               </a>
             )}
+            <a
+              href={buildWhatsAppUrl(
+                waNumber,
+                buildOrderInquiryWhatsAppMessage(confirmation.orderNumber)
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#0F766A]"
+            >
+              <WhatsAppIcon className="h-4 w-4 shrink-0" />
+              <span>Inquire About Order on WhatsApp</span>
+            </a>
           </div>
         </div>
         {trackWidget}

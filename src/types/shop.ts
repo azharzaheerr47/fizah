@@ -362,6 +362,7 @@ export interface WebsiteSettingsRecord {
   contactEmail: string;
   whatsappBusinessNumber: string;
   whatsappDisplayNumber: string;
+  whatsappDefaultMessage?: string;
   instagramHandle: string;
   instagramUrl: string;
   facebookUrl: string;

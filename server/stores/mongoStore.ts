@@ -33,6 +33,7 @@ import {
   buildDefaultCategories,
   buildDefaultCollections,
   buildDefaultWebsiteSettings,
+  mergeWebsiteSettingsWithDefaults,
 } from '../defaults.ts';
 import {
   AdminActivityLogModel,
@@ -1415,16 +1416,8 @@ export class MongoStore implements StoreRepository {
     if (!doc) {
       return buildDefaultWebsiteSettings();
     }
-    const defaults = buildDefaultWebsiteSettings();
     const stored = ((doc as unknown as Record<string, unknown>).data || {}) as Partial<WebsiteSettingsRecord>;
-    return {
-      ...defaults,
-      ...stored,
-      homepageContent: {
-        ...defaults.homepageContent,
-        ...(stored.homepageContent || {}),
-      },
-    };
+    return mergeWebsiteSettingsWithDefaults(stored);
   }
 
   async updateSettings(

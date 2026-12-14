@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   addOrIncrementCartItem,
   buildAdminCustomerWhatsAppMessage,
+  buildGeneralWhatsAppMessage,
+  buildOrderInquiryWhatsAppMessage,
+  buildProductInquiryWhatsAppMessage,
   buildWhatsAppOrderMessage,
   buildWhatsAppUrl,
   calculateCartCount,
@@ -14,10 +17,14 @@ import {
   formatPKR,
   getEffectiveProductPrice,
   isValidEmailAddress,
+  isValidInstagramUrl,
   normalizeCheckoutDetails,
   normalizeEmail,
+  normalizeInstagramHandle,
   normalizePakistaniMobile,
+  normalizeWhatsAppBusinessNumber,
   removeCartItem,
+  sanitizeExternalUrl,
   updateCartItemQuantity,
   validateCheckoutForm,
 } from './shopLogic.ts';
@@ -239,4 +246,45 @@ test('buildWhatsAppOrderMessage and buildAdminCustomerWhatsAppMessage format acc
     ].join('\n')
   );
   assert.equal(formatOrderStatusLabel('PENDING_CONFIRMATION'), 'Pending Confirmation');
+});
+
+test('WhatsApp & Instagram official contact helpers normalize, sanitize, and encode contextual messages', () => {
+  assert.equal(normalizeWhatsAppBusinessNumber('03275443502'), '923275443502');
+  assert.equal(normalizeWhatsAppBusinessNumber('+92 327 5443502'), '923275443502');
+  assert.equal(normalizeWhatsAppBusinessNumber('923275443502'), '923275443502');
+  assert.equal(normalizeWhatsAppBusinessNumber('abc'), null);
+
+  assert.equal(isValidInstagramUrl('https://www.instagram.com/fizah.knits/'), true);
+  assert.equal(isValidInstagramUrl('https://instagram.com/fizah.knits'), true);
+  assert.equal(isValidInstagramUrl('javascript:alert(1)'), false);
+  assert.equal(isValidInstagramUrl('https://evil.example.com/fizah.knits'), false);
+
+  assert.equal(normalizeInstagramHandle('fizah.knits'), '@fizah.knits');
+  assert.equal(normalizeInstagramHandle('@fizah.knits'), '@fizah.knits');
+  assert.equal(
+    sanitizeExternalUrl('javascript:alert(1)', 'https://www.instagram.com/fizah.knits/'),
+    'https://www.instagram.com/fizah.knits/'
+  );
+
+  const generalMsg = buildGeneralWhatsAppMessage();
+  assert.equal(
+    generalMsg,
+    'Hello FIZAH.KNITS! I would like to know more about your crochet products.'
+  );
+  const productMsg = buildProductInquiryWhatsAppMessage('Crochet Daisy Tote Bag');
+  assert.equal(
+    productMsg,
+    'Hello FIZAH.KNITS! I am interested in Crochet Daisy Tote Bag. Could you please provide more details?'
+  );
+  const orderMsg = buildOrderInquiryWhatsAppMessage('FK-123456');
+  assert.equal(
+    orderMsg,
+    'Hello FIZAH.KNITS! I would like to inquire about my order FK-123456.'
+  );
+
+  const waProductUrl = buildWhatsAppUrl('03275443502', productMsg);
+  assert.equal(
+    waProductUrl,
+    `https://wa.me/923275443502?text=${encodeURIComponent(productMsg)}`
+  );
 });

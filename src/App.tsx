@@ -21,6 +21,7 @@ import {
   updateCartItemQuantity,
 } from './utils/shopLogic';
 import { CartDrawer } from './components/CartDrawer';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { SearchOverlay } from './components/SearchOverlay';
@@ -163,7 +164,7 @@ export default function App() {
 
   const refreshStorefront = useCallback(async () => {
     try {
-      const response = await fetch('/api/storefront');
+      const response = await fetch('/api/storefront', { cache: 'no-store' });
       if (!response.ok) return;
       const payload = (await response.json()) as {
         products?: Product[];
@@ -388,6 +389,7 @@ export default function App() {
           <ProductDetailPage
             product={activeProduct}
             allProducts={products}
+            settings={settings}
             wishlistIds={wishlistIds}
             onToggleWishlist={handleToggleWishlist}
             onAddToCart={handleAddToCart}
@@ -434,6 +436,8 @@ export default function App() {
       {!isAdminRoute && (
         <Footer categories={categories} settings={settings} onNavigate={navigate} />
       )}
+
+      {!isAdminRoute && <FloatingWhatsAppButton settings={settings} />}
 
       <CartDrawer
         open={cartDrawerOpen}
