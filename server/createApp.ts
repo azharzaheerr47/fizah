@@ -27,7 +27,15 @@ import {
   isValidImageUrl,
   sanitizeNoSqlPayload,
 } from './defaults.ts';
-import type { RequestedOrderItem, StoreRepository } from './store.ts';
+import {
+  isEmailNotificationConfigured,
+  sendOrderEmailNotifications,
+} from './mailer.ts';
+import {
+  resolveDeliveryFee,
+  type RequestedOrderItem,
+  type StoreRepository,
+} from './store.ts';
 import { MongoStore } from './stores/mongoStore.ts';
 import type {
   AdminUserProfile,
@@ -35,17 +43,32 @@ import type {
   CustomOrderStatus,
   InquiryStatus,
   OrderStatus,
+  PaymentMethodType,
+  PaymentStatus,
   ReviewStatus,
 } from '../src/types/shop.ts';
-import { validateCheckoutForm } from '../src/utils/shopLogic.ts';
+import {
+  getEffectiveProductPrice,
+  isValidEmailAddress,
+  normalizeCheckoutDetails,
+  normalizeEmail,
+  validateCheckoutForm,
+} from '../src/utils/shopLogic.ts';
 
 const VALID_ORDER_STATUSES: OrderStatus[] = [
+  'PENDING_CONFIRMATION',
   'PENDING',
   'CONFIRMED',
   'PROCESSING',
   'SHIPPED',
   'DELIVERED',
   'CANCELLED',
+  'REFUNDED',
+];
+const VALID_PAYMENT_STATUSES: PaymentStatus[] = [
+  'UNPAID',
+  'PENDING_VERIFICATION',
+  'PAID',
   'REFUNDED',
 ];
 const VALID_INQUIRY_STATUSES: InquiryStatus[] = ['New', 'Replied', 'Archived'];
@@ -289,10 +312,20 @@ export async function createApiApp(): Promise<Express> {
 
   const formLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 40,
+    max: 25,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many submissions. Please wait a few minutes.' },
+  });
+
+  const strictSubmissionLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Too many order or contact submissions from your network. Please wait 15 minutes before trying again.',
+    },
   });
 
   app.use('/api', apiLimiter);
@@ -495,7 +528,94 @@ export async function createApiApp(): Promise<Express> {
     }
   });
 
-  app.post('/api/orders', formLimiter, async (req, res) => {
+  app.post('/api/orders/preview', async (req, res, next) => {
+    try {
+      const settings = await store.getSettings();
+      const body = req.body as {
+        items?: RequestedOrderItem[];
+        city?: string;
+        couponCode?: string;
+      };
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const resolvedItems: {
+        productId: string;
+        name: string;
+        selectedColor: string;
+        selectedSize: string;
+        quantity: number;
+        unitPrice: number;
+        lineTotal: number;
+        inStock: boolean;
+        availableStock: number;
+      }[] = [];
+      const stockWarnings: string[] = [];
+
+      let subtotal = 0;
+      for (const reqItem of rawItems) {
+        const product = await store.getProductById(String(reqItem.productId || '').trim());
+        const quantity = Math.max(1, Math.min(20, Math.round(Number(reqItem.quantity) || 1)));
+        if (!product || product.published === false) {
+          stockWarnings.push(`"${String(reqItem.productId)}" is no longer available.`);
+          continue;
+        }
+        const availableStock = product.stockQty ?? 12;
+        const inStock = product.inStock !== false && availableStock >= quantity;
+        if (!inStock) {
+          stockWarnings.push(
+            availableStock <= 0
+              ? `"${product.name}" is currently out of stock.`
+              : `"${product.name}" only has ${availableStock} piece(s) remaining.`
+          );
+        }
+        const unitPrice = getEffectiveProductPrice(product);
+        const lineTotal = unitPrice * quantity;
+        subtotal += lineTotal;
+        resolvedItems.push({
+          productId: product.id,
+          name: product.name,
+          selectedColor: String(reqItem.selectedColor || product.colors[0]?.name || 'Pastel Pink'),
+          selectedSize: String(reqItem.selectedSize || product.sizes?.[0] || 'One Size'),
+          quantity,
+          unitPrice,
+          lineTotal,
+          inStock,
+          availableStock,
+        });
+      }
+
+      let discountAmount = 0;
+      let appliedCouponCode: string | undefined;
+      if (typeof body.couponCode === 'string' && body.couponCode.trim()) {
+        const couponRes = await store.validateCoupon(body.couponCode.trim(), subtotal);
+        if (couponRes.valid) {
+          discountAmount = couponRes.discountAmount;
+          appliedCouponCode = couponRes.coupon?.code;
+        }
+      }
+
+      const afterDiscount = Math.max(0, subtotal - discountAmount);
+      const city = String(body.city || '').trim();
+      const deliveryFee = afterDiscount > 0 ? resolveDeliveryFee(settings, afterDiscount, city) : 0;
+      const total = afterDiscount + deliveryFee;
+
+      res.json({
+        items: resolvedItems,
+        subtotal,
+        discountAmount,
+        couponCode: appliedCouponCode,
+        deliveryFee,
+        total,
+        stockWarnings,
+        bankTransferAvailable: Boolean(
+          settings.bankTransferEnabled && settings.bankAccountNumber?.trim()
+        ),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/orders', strictSubmissionLimiter, async (req, res) => {
     try {
       const settings = await store.getSettings();
       if (!settings.storeAvailable) {
@@ -510,39 +630,78 @@ export async function createApiApp(): Promise<Express> {
         items?: RequestedOrderItem[];
         paymentMethod?: string;
         couponCode?: string;
+        idempotencyKey?: string;
       };
 
-      const customer: CheckoutDetails = {
-        fullName: String(body.customer?.fullName || '').trim(),
-        phone: String(body.customer?.phone || '').trim(),
-        email: String(body.customer?.email || '').trim(),
-        city: String(body.customer?.city || '').trim(),
-        address: String(body.customer?.address || '').trim(),
-        notes: String(body.customer?.notes || '').trim(),
+      const rawCustomer = body.customer || {};
+      const customerInput: CheckoutDetails = {
+        fullName: String(rawCustomer.fullName || ''),
+        phone: String(rawCustomer.primaryPhone ?? rawCustomer.phone ?? ''),
+        primaryPhone: String(rawCustomer.primaryPhone ?? rawCustomer.phone ?? ''),
+        whatsappPhone: String(rawCustomer.whatsappPhone || ''),
+        sameAsPrimaryForWhatsapp: rawCustomer.sameAsPrimaryForWhatsapp !== false,
+        contactPreference:
+          rawCustomer.contactPreference === 'Phone Call' ||
+          rawCustomer.contactPreference === 'Email' ||
+          rawCustomer.contactPreference === 'WhatsApp'
+            ? rawCustomer.contactPreference
+            : 'WhatsApp',
+        email: String(rawCustomer.email || ''),
+        city: String(rawCustomer.city || ''),
+        address: String(rawCustomer.deliveryAddress ?? rawCustomer.address ?? ''),
+        deliveryAddress: String(rawCustomer.deliveryAddress ?? rawCustomer.address ?? ''),
+        notes: String(rawCustomer.additionalInstructions ?? rawCustomer.notes ?? ''),
+        additionalInstructions: String(rawCustomer.additionalInstructions ?? rawCustomer.notes ?? ''),
       };
 
-      const errors = validateCheckoutForm(customer);
+      const errors = validateCheckoutForm(customerInput);
       if (Object.keys(errors).length > 0) {
         res.status(400).json({
-          error: 'Please complete all required delivery details.',
+          error: 'Please review the highlighted customer and delivery fields.',
           errors,
         });
         return;
       }
 
-      const paymentMethod =
-        body.paymentMethod === 'WhatsApp Order'
-          ? 'WhatsApp Order'
-          : 'Cash on Delivery';
+      const customer = normalizeCheckoutDetails(customerInput);
+
+      let paymentMethod: PaymentMethodType = 'Cash on Delivery';
+      if (body.paymentMethod === 'Bank Transfer') {
+        if (!settings.bankTransferEnabled || !settings.bankAccountNumber?.trim()) {
+          res.status(400).json({
+            error: 'Bank Transfer is not currently available. Please choose Cash on Delivery.',
+          });
+          return;
+        }
+        paymentMethod = 'Bank Transfer';
+      } else if (body.paymentMethod === 'WhatsApp Order') {
+        paymentMethod = 'WhatsApp Order';
+      } else if (body.paymentMethod && body.paymentMethod !== 'Cash on Delivery') {
+        res.status(400).json({ error: 'Selected payment method is not supported.' });
+        return;
+      }
+
+      const idempotencyKey =
+        typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
+          ? body.idempotencyKey.trim().slice(0, 128)
+          : req.get('Idempotency-Key')?.trim().slice(0, 128) || undefined;
 
       const order = await store.createOrder({
         customer,
         items: Array.isArray(body.items) ? body.items : [],
         paymentMethod,
         couponCode: typeof body.couponCode === 'string' ? body.couponCode.trim() : undefined,
+        idempotencyKey,
       });
 
-      res.status(201).json({ order });
+      const emailResult = await sendOrderEmailNotifications(order, settings);
+
+      res.status(201).json({
+        order,
+        emailNotificationSent: emailResult.customerEmailSent,
+        adminEmailNotificationSent: emailResult.adminEmailSent,
+        emailNotificationsConfigured: isEmailNotificationConfigured(),
+      });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Unable to place order.',
@@ -552,14 +711,14 @@ export async function createApiApp(): Promise<Express> {
 
   app.get('/api/orders/track', async (req, res, next) => {
     try {
-      const orderNumber = String(req.query.orderNumber || '').trim();
-      const email = String(req.query.email || '').trim().toLowerCase();
+      const orderNumber = String(req.query.orderNumber || '').trim().toUpperCase();
+      const email = normalizeEmail(String(req.query.email || ''));
       if (!orderNumber || !email) {
         res.status(400).json({ error: 'Order number and email address are required.' });
         return;
       }
       const order = await store.getOrderByNumber(orderNumber);
-      if (!order || order.customer.email.trim().toLowerCase() !== email) {
+      if (!order || normalizeEmail(order.customer.email) !== email) {
         res.status(404).json({ error: 'No matching order was found for that order number and email.' });
         return;
       }
@@ -567,10 +726,15 @@ export async function createApiApp(): Promise<Express> {
         order: {
           orderNumber: order.orderNumber,
           status: order.status,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
           trackingNumber: order.trackingNumber,
           courierName: order.courierName,
           estimatedDelivery: order.estimatedDelivery,
           createdAt: order.createdAt,
+          subtotal: order.subtotal,
+          discountAmount: order.discountAmount,
+          deliveryFee: order.deliveryFee,
           total: order.total,
           items: order.items,
         },
@@ -580,12 +744,12 @@ export async function createApiApp(): Promise<Express> {
     }
   });
 
-  app.post('/api/custom-orders', formLimiter, async (req, res) => {
+  app.post('/api/custom-orders', strictSubmissionLimiter, async (req, res) => {
     try {
       const b = req.body as Record<string, unknown>;
       const customerName = String(b.customerName || '').trim();
       const phone = String(b.phone || '').trim();
-      const email = String(b.email || '').trim();
+      const email = normalizeEmail(String(b.email || ''));
       const productIdea = String(b.productIdea || '').trim();
       const preferredColor = String(b.preferredColor || '').trim();
       const preferredSize = String(b.preferredSize || '').trim();
@@ -595,7 +759,7 @@ export async function createApiApp(): Promise<Express> {
         ? String(b.referenceImageUrl).trim()
         : undefined;
 
-      if (!customerName || phone.length < 7 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !productIdea || instructions.length < 10) {
+      if (!customerName || phone.length < 7 || !isValidEmailAddress(email) || !productIdea || instructions.length < 10) {
         res.status(400).json({
           error: 'Please enter your name, contact phone, valid email, design idea, and at least 10 characters of notes.',
         });
@@ -619,7 +783,7 @@ export async function createApiApp(): Promise<Express> {
     }
   });
 
-  app.post('/api/inquiries', formLimiter, async (req, res, next) => {
+  app.post('/api/inquiries', strictSubmissionLimiter, async (req, res, next) => {
     try {
       const body = req.body as {
         name?: string;
@@ -628,11 +792,11 @@ export async function createApiApp(): Promise<Express> {
         message?: string;
       };
       const name = String(body.name || '').trim();
-      const email = String(body.email || '').trim();
+      const email = normalizeEmail(String(body.email || ''));
       const topic = String(body.topic || 'Custom Crochet Order').trim();
       const message = String(body.message || '').trim();
 
-      if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 10) {
+      if (!name || !isValidEmailAddress(email) || message.length < 10) {
         res.status(400).json({
           error: 'Please provide your name, a valid email address, and at least 10 characters in your message.',
         });
@@ -1566,31 +1730,41 @@ export async function createApiApp(): Promise<Express> {
         'Order Number',
         'Date',
         'Customer Name',
-        'Phone',
+        'Primary Phone',
+        'WhatsApp Phone',
+        'Preferred Contact',
         'Email',
         'City',
+        'Address',
         'Payment Method',
-        'Status',
+        'Payment Status',
+        'Order Status',
         'Subtotal',
         'Discount',
         'Delivery',
         'Total',
         'Tracking Number',
+        'Admin Note',
       ];
       const rows = orders.map((o) => [
         o.orderNumber,
         o.createdAt,
         o.customer.fullName,
-        o.customer.phone,
-        o.customer.email,
+        o.primaryPhone || o.customer.primaryPhone || o.customer.phone,
+        o.whatsappPhone || o.customer.whatsappPhone || o.customer.phone,
+        o.contactPreference || o.customer.contactPreference || 'WhatsApp',
+        o.email || o.customer.email,
         o.customer.city,
+        o.deliveryAddress || o.customer.deliveryAddress || o.customer.address,
         o.paymentMethod,
+        o.paymentStatus,
         o.status,
         o.subtotal,
         o.discountAmount,
         o.deliveryFee,
         o.total,
         o.trackingNumber || '',
+        o.adminNote || '',
       ]);
       const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -1623,6 +1797,8 @@ export async function createApiApp(): Promise<Express> {
       const orderNumber = String(req.params.id || req.params.orderNumber || '');
       const b = req.body as {
         status?: string;
+        paymentStatus?: string;
+        adminNote?: string;
         trackingNumber?: string;
         courierName?: string;
         estimatedDelivery?: string;
@@ -1631,11 +1807,17 @@ export async function createApiApp(): Promise<Express> {
         res.status(400).json({ error: 'Invalid order status.' });
         return;
       }
+      if (b.paymentStatus && !VALID_PAYMENT_STATUSES.includes(b.paymentStatus as PaymentStatus)) {
+        res.status(400).json({ error: 'Invalid payment status.' });
+        return;
+      }
 
       const updated = await store.updateOrderStatus(
         orderNumber,
         {
           status: b.status as OrderStatus | undefined,
+          paymentStatus: b.paymentStatus as PaymentStatus | undefined,
+          adminNote: typeof b.adminNote === 'string' ? b.adminNote.trim().slice(0, 1000) : undefined,
           trackingNumber: typeof b.trackingNumber === 'string' ? b.trackingNumber.trim() : undefined,
           courierName: typeof b.courierName === 'string' ? b.courierName.trim() : undefined,
           estimatedDelivery: typeof b.estimatedDelivery === 'string' ? b.estimatedDelivery.trim() : undefined,
@@ -1652,7 +1834,7 @@ export async function createApiApp(): Promise<Express> {
         adminEmail: req.adminUser!.email,
         action: 'UPDATE_ORDER_STATUS',
         recordId: updated.orderNumber,
-        metadata: `${updated.status}${updated.trackingNumber ? ` · ${updated.trackingNumber}` : ''}`,
+        metadata: `${updated.status} · ${updated.paymentStatus}${updated.trackingNumber ? ` · ${updated.trackingNumber}` : ''}`,
         ipAddress: req.ip,
       });
 

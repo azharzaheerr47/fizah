@@ -571,6 +571,99 @@ export function AdminCmsSettingsView({
             </button>
           </div>
         </div>
+
+        <div className="space-y-4 rounded-2xl border border-[#EBDCE1] bg-white p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-[#30262B]">
+                Bank Transfer Payment Option
+              </h2>
+              <p className="text-xs text-[#5C4A54]">
+                Enable Bank Transfer at checkout alongside Cash on Delivery when bank account details are filled in.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#30262B]">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.bankTransferEnabled)}
+                onChange={(e) => setDraft({ ...draft, bankTransferEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#76546A]"
+              />
+              <span>Enable Bank Transfer at Checkout</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                Bank Name
+              </label>
+              <input
+                type="text"
+                value={draft.bankName || ''}
+                onChange={(e) => setDraft({ ...draft, bankName: e.target.value })}
+                placeholder="e.g. Meezan Bank / SadaPay"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                Account Title
+              </label>
+              <input
+                type="text"
+                value={draft.bankAccountTitle || ''}
+                onChange={(e) => setDraft({ ...draft, bankAccountTitle: e.target.value })}
+                placeholder="Account holder name"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                Account Number
+              </label>
+              <input
+                type="text"
+                value={draft.bankAccountNumber || ''}
+                onChange={(e) => setDraft({ ...draft, bankAccountNumber: e.target.value })}
+                placeholder="Bank account number"
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+                IBAN (Optional)
+              </label>
+              <input
+                type="text"
+                value={draft.bankIban || ''}
+                onChange={(e) => setDraft({ ...draft, bankIban: e.target.value })}
+                placeholder="PK..."
+                className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#5C4A54]">
+              Customer Transfer Instructions
+            </label>
+            <textarea
+              rows={2}
+              value={draft.bankInstructions || ''}
+              onChange={(e) => setDraft({ ...draft, bankInstructions: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#DFD2D7] bg-[#FFF9F3] px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-full bg-[#76546A] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#5E4154]"
+            >
+              {saving ? 'Saving Settings...' : 'Save Website Settings'}
+            </button>
+          </div>
+        </div>
       </form>
     );
   }

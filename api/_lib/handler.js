@@ -1165,6 +1165,12 @@ function buildDefaultWebsiteSettings() {
     privacyPolicy: "Customer contact and delivery details are used solely to stitch, dispatch, and track your handmade FIZAH.KNITS orders.",
     termsConditions: "Each crochet design is handmade to order. Minor artisanal variations make every stitch one of a kind.",
     refundPolicy: "Eligible unused items may be exchanged or refunded within 7 days of delivery. Custom colorways are lovingly tailored to order.",
+    bankTransferEnabled: false,
+    bankName: "",
+    bankAccountTitle: "",
+    bankAccountNumber: "",
+    bankIban: "",
+    bankInstructions: "Please transfer the order total and share your payment reference with our team on WhatsApp or email along with your Order ID.",
     homepageContent: {
       heroEyebrow: `${STORE_CONFIG.brandName} \xB7 ${STORE_CONFIG.tagline}`,
       heroHeading: "Little Stitches, Big Warmth.",
@@ -1237,6 +1243,7 @@ var init_defaults = __esm({
 });
 
 // server/store.ts
+import crypto2 from "node:crypto";
 function calculateCouponDiscount(coupon, subtotal) {
   if (!coupon.enabled) {
     return { valid: false, discountAmount: 0, reason: "This coupon code is currently disabled." };
@@ -1271,6 +1278,10 @@ function resolveDeliveryFee(settings, subtotalAfterDiscount, city) {
   );
   return matched ? matched.fee : settings.standardDeliveryFee;
 }
+function generateSecureOrderNumber() {
+  const randomHex = crypto2.randomBytes(4).toString("hex").toUpperCase();
+  return `FK-${randomHex}`;
+}
 function buildAnalyticsOverview(params) {
   const { products, orders, customers, fromDate, toDate } = params;
   const filteredOrders = orders.filter((o) => {
@@ -1286,7 +1297,7 @@ function buildAnalyticsOverview(params) {
   const totalRevenue = activeRevenueOrders.reduce((sum, o) => sum + o.total, 0);
   const totalOrders = filteredOrders.length;
   const pendingOrders = filteredOrders.filter(
-    (o) => o.status === "PENDING" || o.status === "CONFIRMED" || o.status === "PROCESSING"
+    (o) => o.status === "PENDING_CONFIRMATION" || o.status === "PENDING" || o.status === "CONFIRMED" || o.status === "PROCESSING"
   ).length;
   const completedOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
   const cancelledOrders = filteredOrders.filter(
@@ -1343,7 +1354,7 @@ function buildAnalyticsOverview(params) {
   const salesByCategory = Array.from(catMap.entries()).map(([category, val]) => ({ category, revenue: val.revenue, units: val.units })).sort((a, b) => b.revenue - a.revenue);
   const topSellingProducts = Array.from(topProdMap.values()).sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, 8);
   const statuses = [
-    "PENDING",
+    "PENDING_CONFIRMATION",
     "CONFIRMED",
     "PROCESSING",
     "SHIPPED",
@@ -1353,7 +1364,9 @@ function buildAnalyticsOverview(params) {
   ];
   const orderStatusDistribution = statuses.map((status) => ({
     status,
-    count: filteredOrders.filter((o) => o.status === status).length
+    count: filteredOrders.filter(
+      (o) => status === "PENDING_CONFIRMATION" ? o.status === "PENDING_CONFIRMATION" || o.status === "PENDING" : o.status === status
+    ).length
   }));
   return {
     totalRevenue,
@@ -1379,12 +1392,124 @@ var init_store2 = __esm({
   }
 });
 
+// src/utils/shopLogic.ts
+function getEffectiveProductPrice(product) {
+  if (typeof product.discountPrice === "number" && product.discountPrice > 0 && product.discountPrice < product.price) {
+    return product.discountPrice;
+  }
+  return product.price;
+}
+function normalizeEmail(raw) {
+  return raw.trim().toLowerCase();
+}
+function isValidEmailAddress(raw) {
+  const email = normalizeEmail(raw);
+  if (!email || email.length > 254 || /\s/.test(email)) return false;
+  const parts = email.split("@");
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || local.length > 64 || domain.length > 253) return false;
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
+  if (domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) return false;
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local)) return false;
+  const domainLabels = domain.split(".");
+  if (domainLabels.length < 2) return false;
+  const tld = domainLabels[domainLabels.length - 1];
+  if (!/^[a-z]{2,24}$/i.test(tld)) return false;
+  return domainLabels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+function normalizePakistaniMobile(raw) {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, "");
+  if (!cleaned) return null;
+  const match = cleaned.match(/^(?:\+?92|0092|0)(3\d{9})$/);
+  if (!match) return null;
+  return `+92${match[1]}`;
+}
+function normalizeAlternativePhone(raw) {
+  const pk = normalizePakistaniMobile(raw);
+  if (pk) return pk;
+  const cleaned = raw.trim().replace(/[\s\-().]/g, "");
+  if (/^\+[1-9]\d{7,14}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+function normalizeCheckoutDetails(details) {
+  const rawPrimary = (details.primaryPhone ?? details.phone ?? "").trim();
+  const normalizedPrimary = normalizePakistaniMobile(rawPrimary) || rawPrimary;
+  const sameAsPrimary = details.sameAsPrimaryForWhatsapp !== false;
+  const rawWhatsapp = (details.whatsappPhone ?? "").trim();
+  const normalizedWhatsapp = sameAsPrimary ? normalizedPrimary : normalizeAlternativePhone(rawWhatsapp) || rawWhatsapp;
+  const address = (details.deliveryAddress ?? details.address ?? "").trim();
+  const notes = (details.additionalInstructions ?? details.notes ?? "").trim();
+  const email = normalizeEmail(details.email || "");
+  const contactPreference = details.contactPreference === "Phone Call" || details.contactPreference === "Email" || details.contactPreference === "WhatsApp" ? details.contactPreference : "WhatsApp";
+  return {
+    fullName: (details.fullName || "").trim().replace(/\s+/g, " "),
+    phone: normalizedPrimary,
+    primaryPhone: normalizedPrimary,
+    whatsappPhone: normalizedWhatsapp,
+    sameAsPrimaryForWhatsapp: sameAsPrimary,
+    contactPreference,
+    email,
+    city: (details.city || "").trim().replace(/\s+/g, " "),
+    address,
+    deliveryAddress: address,
+    notes,
+    additionalInstructions: notes
+  };
+}
+function validateCheckoutForm(details) {
+  const errors = {};
+  const fullName = (details.fullName || "").trim().replace(/\s+/g, " ");
+  if (fullName.length < 3 || fullName.length > 100 || !/[a-zA-Z\u0600-\u06FF]/.test(fullName)) {
+    errors.fullName = "Please enter your full name (3\u2013100 characters).";
+  }
+  const email = normalizeEmail(details.email || "");
+  if (!isValidEmailAddress(email)) {
+    errors.email = "Please enter a valid email address (e.g. name@example.com).";
+  }
+  const rawPrimary = (details.primaryPhone ?? details.phone ?? "").trim();
+  const normalizedPrimary = normalizePakistaniMobile(rawPrimary);
+  if (!normalizedPrimary) {
+    const msg = "Please enter a valid Pakistani mobile number (03XXXXXXXXX, 923XXXXXXXXX, or +923XXXXXXXXX).";
+    errors.phone = msg;
+    errors.primaryPhone = msg;
+  }
+  const sameAsPrimary = details.sameAsPrimaryForWhatsapp !== false;
+  if (!sameAsPrimary) {
+    const rawWa = (details.whatsappPhone || "").trim();
+    if (!normalizeAlternativePhone(rawWa)) {
+      errors.whatsappPhone = "Please enter a valid WhatsApp / alternative number (e.g. 03001234567 or +923001234567).";
+    }
+  }
+  const city = (details.city || "").trim();
+  if (city.length < 2 || city.length > 80) {
+    errors.city = "Please enter your city (2\u201380 characters).";
+  }
+  const address = (details.deliveryAddress ?? details.address ?? "").trim();
+  if (address.length < 10 || address.length > 300) {
+    const msg = "Please enter your complete delivery address including house/street/area details (at least 10 characters).";
+    errors.address = msg;
+    errors.deliveryAddress = msg;
+  }
+  if (details.contactPreference && !["WhatsApp", "Phone Call", "Email"].includes(details.contactPreference)) {
+    errors.contactPreference = "Please select how you prefer to be contacted.";
+  }
+  return errors;
+}
+var init_shopLogic = __esm({
+  "src/utils/shopLogic.ts"() {
+    init_store();
+  }
+});
+
 // server/stores/sqliteStore.ts
 var sqliteStore_exports = {};
 __export(sqliteStore_exports, {
   SqliteStore: () => SqliteStore
 });
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -1395,13 +1520,14 @@ var SqliteStore;
 var init_sqliteStore = __esm({
   "server/stores/sqliteStore.ts"() {
     init_products();
+    init_shopLogic();
     init_defaults();
     init_store2();
     SqliteStore = class {
       constructor(dbPath) {
         this.engine = "sqlite";
         const defaultDir = process.env.VERCEL ? "/tmp" : path.resolve(process.cwd(), "data");
-        const resolvedPath = dbPath || path.join(defaultDir, "fizah_knits.db");
+        const resolvedPath = dbPath || process.env.SQLITE_DB_PATH?.trim() || path.join(defaultDir, "fizah_knits.db");
         if (resolvedPath !== ":memory:") {
           fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
         }
@@ -1631,21 +1757,39 @@ var init_sqliteStore = __esm({
             this.db.exec(`ALTER TABLE products ADD COLUMN ${col} ${def}`);
           }
         }
+        const custCols = this.db.prepare(`PRAGMA table_info(customers)`).all().map((c) => c.name);
+        if (!custCols.includes("whatsapp_phone")) {
+          this.db.exec(`ALTER TABLE customers ADD COLUMN whatsapp_phone TEXT`);
+        }
         const orderCols = this.db.prepare(`PRAGMA table_info(orders)`).all().map((c) => c.name);
         const missingOrderCols = [
           ["customer_id", "TEXT"],
+          ["primary_phone", "TEXT"],
+          ["whatsapp_phone", "TEXT"],
+          ["contact_preference", "TEXT NOT NULL DEFAULT 'WhatsApp'"],
+          ["contact_verification_status", "TEXT NOT NULL DEFAULT 'UNVERIFIED'"],
+          ["payment_status", "TEXT NOT NULL DEFAULT 'UNPAID'"],
+          ["admin_note", "TEXT NOT NULL DEFAULT ''"],
+          ["status_history_json", "TEXT NOT NULL DEFAULT '[]'"],
+          ["idempotency_key", "TEXT"],
           ["discount_amount", "INTEGER NOT NULL DEFAULT 0"],
           ["coupon_code", "TEXT"],
           ["tracking_number", "TEXT"],
           ["courier_name", "TEXT"],
           ["estimated_delivery", "TEXT"],
-          ["stock_restored", "INTEGER NOT NULL DEFAULT 0"]
+          ["stock_restored", "INTEGER NOT NULL DEFAULT 0"],
+          ["updated_at", "TEXT"]
         ];
         for (const [col, def] of missingOrderCols) {
           if (!orderCols.includes(col)) {
             this.db.exec(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
           }
         }
+        this.db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key
+      ON orders(idempotency_key)
+      WHERE idempotency_key IS NOT NULL
+    `);
       }
       seedDefaultsIfEmpty() {
         const catCount = this.db.prepare("SELECT COUNT(*) AS c FROM categories").get().c;
@@ -1786,28 +1930,75 @@ var init_sqliteStore = __esm({
         };
       }
       mapOrder(row) {
+        const primaryPhone = String(row.primary_phone || row.phone || "");
+        const whatsappPhone = String(row.whatsapp_phone || primaryPhone);
+        const contactPreference = String(row.contact_preference || "WhatsApp");
+        const status = String(row.status || "PENDING_CONFIRMATION").toUpperCase();
+        const paymentMethod = row.payment_method === "Bank Transfer" ? "Bank Transfer" : row.payment_method === "WhatsApp Order" ? "WhatsApp Order" : "Cash on Delivery";
+        const paymentStatus = String(
+          row.payment_status || (paymentMethod === "Bank Transfer" ? "PENDING_VERIFICATION" : "UNPAID")
+        );
+        const fullName = String(row.full_name || "");
+        const email = String(row.email || "");
+        const city = String(row.city || "");
+        const address = String(row.address || "");
+        const notes = String(row.notes || "");
+        const rawItems = JSON.parse(String(row.items_json || "[]"));
+        const items = rawItems.map((it) => ({
+          ...it,
+          unitPrice: it.unitPrice ?? it.price,
+          lineTotal: it.lineTotal ?? it.price * it.quantity
+        }));
+        const statusHistory = JSON.parse(
+          String(row.status_history_json || "[]")
+        );
         return {
           orderNumber: String(row.order_number),
+          orderId: String(row.order_number),
           customer: {
-            fullName: String(row.full_name),
-            phone: String(row.phone),
-            email: String(row.email),
-            city: String(row.city),
-            address: String(row.address),
-            notes: String(row.notes || "")
+            fullName,
+            phone: primaryPhone,
+            primaryPhone,
+            whatsappPhone,
+            sameAsPrimaryForWhatsapp: whatsappPhone === primaryPhone,
+            contactPreference,
+            email,
+            city,
+            address,
+            deliveryAddress: address,
+            notes,
+            additionalInstructions: notes
           },
-          items: JSON.parse(String(row.items_json || "[]")),
+          customerName: fullName,
+          email,
+          primaryPhone,
+          whatsappPhone,
+          contactPreference,
+          contactVerificationStatus: String(
+            row.contact_verification_status || "UNVERIFIED"
+          ),
+          city,
+          deliveryAddress: address,
+          additionalInstructions: notes,
+          items,
           subtotal: Number(row.subtotal),
           discountAmount: Number(row.discount_amount || 0),
           couponCode: row.coupon_code ? String(row.coupon_code) : void 0,
           deliveryFee: Number(row.delivery_fee),
+          deliveryCharges: Number(row.delivery_fee),
           total: Number(row.total),
-          paymentMethod: row.payment_method === "WhatsApp Order" ? "WhatsApp Order" : "Cash on Delivery",
-          status: String(row.status || "PENDING").toUpperCase(),
+          totalAmount: Number(row.total),
+          paymentMethod,
+          paymentStatus,
+          status,
+          orderStatus: status,
+          adminNote: row.admin_note ? String(row.admin_note) : "",
+          statusHistory,
           trackingNumber: row.tracking_number ? String(row.tracking_number) : void 0,
           courierName: row.courier_name ? String(row.courier_name) : void 0,
           estimatedDelivery: row.estimated_delivery ? String(row.estimated_delivery) : void 0,
-          createdAt: String(row.created_at)
+          createdAt: String(row.created_at),
+          updatedAt: row.updated_at ? String(row.updated_at) : String(row.created_at)
         };
       }
       async countAdmins() {
@@ -1823,7 +2014,7 @@ var init_sqliteStore = __esm({
         return row ? this.mapAdmin(row) : null;
       }
       async createInitialAdmin(input) {
-        const id = crypto3.randomUUID();
+        const id = crypto4.randomUUID();
         this.db.prepare(`
         INSERT INTO admins (id, email, name, password_hash, role, must_change_password)
         VALUES (?, ?, ?, ?, 'ADMIN', ?)
@@ -1892,7 +2083,7 @@ var init_sqliteStore = __esm({
         INSERT INTO activity_logs (id, admin_id, admin_email, action, record_id, metadata, ip_address, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-          crypto3.randomUUID(),
+          crypto4.randomUUID(),
           input.adminId,
           input.adminEmail,
           input.action,
@@ -2150,7 +2341,7 @@ var init_sqliteStore = __esm({
         INSERT INTO inventory_transactions (id, product_id, product_name, change, previous_qty, new_qty, reason, order_number, admin_email, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-          crypto3.randomUUID(),
+          crypto4.randomUUID(),
           prod.id,
           prod.name,
           nextQty - prevQty,
@@ -2179,6 +2370,13 @@ var init_sqliteStore = __esm({
         }));
       }
       async createOrder(input) {
+        const cleanIdempotencyKey = input.idempotencyKey?.trim() || null;
+        if (cleanIdempotencyKey) {
+          const existingRow = this.db.prepare("SELECT * FROM orders WHERE idempotency_key = ?").get(cleanIdempotencyKey);
+          if (existingRow) {
+            return this.mapOrder(existingRow);
+          }
+        }
         const settings = await this.getSettings();
         if (!settings.storeAvailable) {
           throw new Error("Our boutique is temporarily paused for new orders.");
@@ -2186,8 +2384,14 @@ var init_sqliteStore = __esm({
         if (!input.items.length) {
           throw new Error("At least one product is required to place an order.");
         }
+        const normalizedCustomer = normalizeCheckoutDetails(input.customer);
+        const primaryPhone = normalizedCustomer.primaryPhone || normalizedCustomer.phone;
+        const whatsappPhone = normalizedCustomer.whatsappPhone || primaryPhone;
+        const deliveryAddress = normalizedCustomer.deliveryAddress || normalizedCustomer.address;
+        const additionalInstructions = normalizedCustomer.additionalInstructions || normalizedCustomer.notes || "";
+        const contactPreference = normalizedCustomer.contactPreference || "WhatsApp";
         let orderNumber = "";
-        this.db.exec("BEGIN");
+        this.db.exec("BEGIN IMMEDIATE");
         try {
           const resolvedItems = [];
           let subtotal = 0;
@@ -2198,7 +2402,13 @@ var init_sqliteStore = __esm({
             }
             const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
             const currentStock = Number(prod.stockQty ?? 0);
-            if (currentStock < qty || prod.inStock === false) {
+            const decInfo = this.db.prepare(
+              `UPDATE products
+             SET stock_qty = stock_qty - ?,
+                 in_stock = CASE WHEN stock_qty - ? > 0 THEN 1 ELSE 0 END
+             WHERE id = ? AND published != 0 AND in_stock = 1 AND stock_qty >= ?`
+            ).run(qty, qty, prod.id, qty);
+            if (Number(decInfo.changes) === 0) {
               throw new Error(`Insufficient stock for "${prod.name}". Only ${currentStock} left.`);
             }
             const unitPrice = typeof prod.discountPrice === "number" && prod.discountPrice > 0 && prod.discountPrice < prod.price ? prod.discountPrice : prod.price;
@@ -2206,12 +2416,15 @@ var init_sqliteStore = __esm({
             const resolvedColor = colorObj ? colorObj.name : "Warm Cream";
             const resolvedHex = colorObj ? colorObj.hex : "#FFF9F3";
             const resolvedSize = reqItem.selectedSize && String(reqItem.selectedSize).trim() || prod.sizes?.[0] || "One Size";
-            subtotal += unitPrice * qty;
+            const lineTotal = unitPrice * qty;
+            subtotal += lineTotal;
             resolvedItems.push({
               key: `${prod.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
               productId: prod.id,
               name: prod.name,
               price: unitPrice,
+              unitPrice,
+              lineTotal,
               selectedColor: resolvedColor,
               selectedColorHex: resolvedHex,
               selectedSize: resolvedSize,
@@ -2219,13 +2432,12 @@ var init_sqliteStore = __esm({
               motif: prod.motif,
               primaryImage: prod.primaryImage
             });
-            const nextQty = currentStock - qty;
-            this.db.prepare("UPDATE products SET stock_qty = ?, in_stock = ? WHERE id = ?").run(nextQty, nextQty > 0 ? 1 : 0, prod.id);
+            const nextQty = Math.max(0, currentStock - qty);
             this.db.prepare(`
             INSERT INTO inventory_transactions (id, product_id, product_name, change, previous_qty, new_qty, reason, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
-              crypto3.randomUUID(),
+              crypto4.randomUUID(),
               prod.id,
               prod.name,
               -qty,
@@ -2249,23 +2461,28 @@ var init_sqliteStore = __esm({
             }
           }
           const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
-          const deliveryFee = resolveDeliveryFee(settings, subtotalAfterDiscount, input.customer.city);
+          const deliveryFee = resolveDeliveryFee(
+            settings,
+            subtotalAfterDiscount,
+            normalizedCustomer.city
+          );
           const total = subtotalAfterDiscount + deliveryFee;
-          orderNumber = `FK-${Math.floor(1e3 + Math.random() * 9e3)}`;
+          orderNumber = generateSecureOrderNumber();
           const exists = this.db.prepare("SELECT 1 FROM orders WHERE order_number = ?").get(orderNumber);
           if (exists) {
-            orderNumber = `FK-${Date.now().toString().slice(-6)}`;
+            orderNumber = generateSecureOrderNumber();
           }
-          const normalizedEmail = input.customer.email.trim().toLowerCase();
           const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-          const existingCust = this.db.prepare("SELECT id FROM customers WHERE email = ?").get(normalizedEmail);
-          const customerId = existingCust ? existingCust.id : crypto3.randomUUID();
+          const paymentStatus = input.paymentMethod === "Bank Transfer" ? "PENDING_VERIFICATION" : "UNPAID";
+          const existingCust = this.db.prepare("SELECT id FROM customers WHERE email = ?").get(normalizedCustomer.email);
+          const customerId = existingCust ? existingCust.id : crypto4.randomUUID();
           this.db.prepare(`
-          INSERT INTO customers (id, email, full_name, phone, city, address, orders_count, total_spent, last_order_at)
-          VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+          INSERT INTO customers (id, email, full_name, phone, whatsapp_phone, city, address, orders_count, total_spent, last_order_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
           ON CONFLICT(email) DO UPDATE SET
             full_name = excluded.full_name,
             phone = excluded.phone,
+            whatsapp_phone = excluded.whatsapp_phone,
             city = excluded.city,
             address = excluded.address,
             orders_count = customers.orders_count + 1,
@@ -2273,29 +2490,43 @@ var init_sqliteStore = __esm({
             last_order_at = excluded.last_order_at
         `).run(
             customerId,
-            normalizedEmail,
-            input.customer.fullName.trim(),
-            input.customer.phone.trim(),
-            input.customer.city.trim(),
-            input.customer.address.trim(),
+            normalizedCustomer.email,
+            normalizedCustomer.fullName,
+            primaryPhone,
+            whatsappPhone,
+            normalizedCustomer.city,
+            deliveryAddress,
             total,
             nowIso
           );
+          const initialHistory = [
+            {
+              status: "PENDING_CONFIRMATION",
+              note: "Order received by FIZAH.KNITS",
+              updatedBy: "customer",
+              updatedAt: nowIso
+            }
+          ];
           this.db.prepare(`
           INSERT INTO orders (
-            order_number, customer_id, full_name, phone, email, city, address, notes,
+            order_number, customer_id, full_name, phone, primary_phone, whatsapp_phone,
+            contact_preference, contact_verification_status, email, city, address, notes,
             items_json, subtotal, discount_amount, coupon_code, delivery_fee, total,
-            payment_method, status, estimated_delivery, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+            payment_method, payment_status, status, admin_note, status_history_json,
+            idempotency_key, estimated_delivery, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNVERIFIED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_CONFIRMATION', '', ?, ?, ?, ?, ?)
         `).run(
             orderNumber,
             customerId,
-            input.customer.fullName.trim(),
-            input.customer.phone.trim(),
-            normalizedEmail,
-            input.customer.city.trim(),
-            input.customer.address.trim(),
-            (input.customer.notes || "").trim(),
+            normalizedCustomer.fullName,
+            primaryPhone,
+            primaryPhone,
+            whatsappPhone,
+            contactPreference,
+            normalizedCustomer.email,
+            normalizedCustomer.city,
+            deliveryAddress,
+            additionalInstructions,
             JSON.stringify(resolvedItems),
             subtotal,
             discountAmount,
@@ -2303,7 +2534,11 @@ var init_sqliteStore = __esm({
             deliveryFee,
             total,
             input.paymentMethod,
+            paymentStatus,
+            JSON.stringify(initialHistory),
+            cleanIdempotencyKey,
             settings.estimatedDeliveryText,
+            nowIso,
             nowIso
           );
           this.db.exec("COMMIT");
@@ -2318,12 +2553,18 @@ var init_sqliteStore = __esm({
         return rows.map((r) => this.mapOrder(r));
       }
       async getOrderByNumber(orderNumber) {
-        const row = this.db.prepare("SELECT * FROM orders WHERE order_number = ?").get(orderNumber);
+        const row = this.db.prepare("SELECT * FROM orders WHERE order_number = ?").get(orderNumber.trim().toUpperCase());
         return row ? this.mapOrder(row) : null;
       }
       async updateOrderStatus(orderNumber, patch, adminEmail) {
-        const row = this.db.prepare("SELECT * FROM orders WHERE order_number = ?").get(orderNumber);
+        const cleanOrderNum = orderNumber.trim().toUpperCase();
+        const row = this.db.prepare("SELECT * FROM orders WHERE order_number = ?").get(cleanOrderNum);
         if (!row) return null;
+        const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        const prevStatus = String(row.status || "PENDING_CONFIRMATION");
+        const history = JSON.parse(
+          String(row.status_history_json || "[]")
+        );
         if (patch.status) {
           const stockRestored = Boolean(row.stock_restored);
           if ((patch.status === "CANCELLED" || patch.status === "REFUNDED") && !stockRestored) {
@@ -2332,25 +2573,47 @@ var init_sqliteStore = __esm({
               await this.adjustInventory({
                 productId: item.productId,
                 delta: item.quantity,
-                reason: `Order ${orderNumber} ${patch.status.toLowerCase()}`,
-                orderNumber,
+                reason: `Order ${cleanOrderNum} ${patch.status.toLowerCase()}`,
+                orderNumber: cleanOrderNum,
                 adminEmail
               });
             }
-            this.db.prepare("UPDATE orders SET stock_restored = 1 WHERE order_number = ?").run(orderNumber);
+            this.db.prepare("UPDATE orders SET stock_restored = 1 WHERE order_number = ?").run(cleanOrderNum);
           }
-          this.db.prepare("UPDATE orders SET status = ? WHERE order_number = ?").run(patch.status, orderNumber);
+          this.db.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE order_number = ?").run(patch.status, nowIso, cleanOrderNum);
+          if (patch.status !== prevStatus || patch.adminNote) {
+            history.push({
+              status: patch.status,
+              note: patch.adminNote || `Status updated to ${patch.status}`,
+              updatedBy: adminEmail || "admin",
+              updatedAt: nowIso
+            });
+          }
+        } else if (patch.adminNote !== void 0 && patch.adminNote.trim()) {
+          history.push({
+            status: prevStatus,
+            note: patch.adminNote.trim(),
+            updatedBy: adminEmail || "admin",
+            updatedAt: nowIso
+          });
+        }
+        if (patch.paymentStatus) {
+          this.db.prepare("UPDATE orders SET payment_status = ?, updated_at = ? WHERE order_number = ?").run(patch.paymentStatus, nowIso, cleanOrderNum);
+        }
+        if (patch.adminNote !== void 0) {
+          this.db.prepare("UPDATE orders SET admin_note = ?, updated_at = ? WHERE order_number = ?").run(patch.adminNote, nowIso, cleanOrderNum);
         }
         if (patch.trackingNumber !== void 0) {
-          this.db.prepare("UPDATE orders SET tracking_number = ? WHERE order_number = ?").run(patch.trackingNumber, orderNumber);
+          this.db.prepare("UPDATE orders SET tracking_number = ?, updated_at = ? WHERE order_number = ?").run(patch.trackingNumber, nowIso, cleanOrderNum);
         }
         if (patch.courierName !== void 0) {
-          this.db.prepare("UPDATE orders SET courier_name = ? WHERE order_number = ?").run(patch.courierName, orderNumber);
+          this.db.prepare("UPDATE orders SET courier_name = ?, updated_at = ? WHERE order_number = ?").run(patch.courierName, nowIso, cleanOrderNum);
         }
         if (patch.estimatedDelivery !== void 0) {
-          this.db.prepare("UPDATE orders SET estimated_delivery = ? WHERE order_number = ?").run(patch.estimatedDelivery, orderNumber);
+          this.db.prepare("UPDATE orders SET estimated_delivery = ?, updated_at = ? WHERE order_number = ?").run(patch.estimatedDelivery, nowIso, cleanOrderNum);
         }
-        return this.getOrderByNumber(orderNumber);
+        this.db.prepare("UPDATE orders SET status_history_json = ? WHERE order_number = ?").run(JSON.stringify(history), cleanOrderNum);
+        return this.getOrderByNumber(cleanOrderNum);
       }
       async listCustomers() {
         const rows = this.db.prepare("SELECT * FROM customers ORDER BY last_order_at DESC").all();
@@ -2359,6 +2622,7 @@ var init_sqliteStore = __esm({
           email: String(r.email),
           fullName: String(r.full_name),
           phone: String(r.phone),
+          whatsappPhone: r.whatsapp_phone ? String(r.whatsapp_phone) : String(r.phone),
           city: String(r.city),
           address: String(r.address),
           ordersCount: Number(r.orders_count || 0),
@@ -2414,7 +2678,7 @@ var init_sqliteStore = __esm({
       }
       async upsertCoupon(input) {
         const code = input.code.trim().toUpperCase();
-        const id = input.id || crypto3.randomUUID();
+        const id = input.id || crypto4.randomUUID();
         this.db.prepare(`
         INSERT INTO coupons (id, code, discount_type, discount_value, min_order_amount, max_discount_amount, usage_limit, expires_at, enabled, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2490,7 +2754,7 @@ var init_sqliteStore = __esm({
             (o) => o.status !== "CANCELLED" && o.status !== "REFUNDED" && o.items.some((i) => i.productId === input.productId)
           );
         }
-        const id = crypto3.randomUUID();
+        const id = crypto4.randomUUID();
         const now = (/* @__PURE__ */ new Date()).toISOString();
         this.db.prepare(`
         INSERT INTO reviews (id, product_id, product_name, customer_name, city, rating, comment, verified_purchase, status, created_at)
@@ -2606,7 +2870,7 @@ var init_sqliteStore = __esm({
         return Number(info.changes) > 0;
       }
       async createCustomOrder(input) {
-        const id = crypto3.randomUUID();
+        const id = crypto4.randomUUID();
         const requestNumber = `CR-${Math.floor(1e3 + Math.random() * 9e3)}`;
         const now = (/* @__PURE__ */ new Date()).toISOString();
         this.db.prepare(`
@@ -2706,7 +2970,7 @@ var init_sqliteStore = __esm({
         return all.find((i) => Number(i.id) === numId) || null;
       }
       async getOrCreateSessionSecret() {
-        const generated = crypto3.randomBytes(32).toString("hex");
+        const generated = crypto4.randomBytes(32).toString("hex");
         this.db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)").run("__session_signing_key", JSON.stringify({ secret: generated }));
         const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get("__session_signing_key");
         try {
@@ -2731,7 +2995,7 @@ var init_sqliteStore = __esm({
 });
 
 // server/createApp.ts
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
@@ -2970,10 +3234,122 @@ function createCloudinarySignedParams(folder = "fizah-knits") {
 // server/createApp.ts
 init_defaults();
 
+// server/mailer.ts
+import nodemailer from "nodemailer";
+function formatPkrServer(amount) {
+  return `PKR ${Math.max(0, Math.round(amount)).toLocaleString("en-PK")}`;
+}
+function isEmailNotificationConfigured() {
+  return Boolean(
+    process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()
+  );
+}
+async function sendOrderEmailNotifications(order, settings) {
+  if (!isEmailNotificationConfigured()) {
+    return { customerEmailSent: false, adminEmailSent: false };
+  }
+  const host = process.env.SMTP_HOST.trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const secure = process.env.SMTP_SECURE === "true" || port === 465;
+  const user = process.env.SMTP_USER.trim();
+  const pass = process.env.SMTP_PASS.trim();
+  const from = process.env.SMTP_FROM?.trim() || `FIZAH.KNITS <${user}>`;
+  const adminTarget = process.env.ADMIN_NOTIFY_EMAIL?.trim() || settings.contactEmail || user;
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass }
+  });
+  const customerEmail = order.email || order.customer.email;
+  const primaryPhone = order.primaryPhone || order.customer.primaryPhone || order.customer.phone;
+  const whatsappPhone = order.whatsappPhone || order.customer.whatsappPhone || primaryPhone;
+  const deliveryAddress = order.deliveryAddress || order.customer.deliveryAddress || order.customer.address;
+  const itemLinesText = order.items.map(
+    (it) => `- ${it.name} (${it.selectedColor} \xB7 ${it.selectedSize}) x ${it.quantity}: ${formatPkrServer(
+      it.price * it.quantity
+    )}`
+  ).join("\n");
+  let customerEmailSent = false;
+  let adminEmailSent = false;
+  try {
+    await transporter.sendMail({
+      from,
+      to: customerEmail,
+      subject: `FIZAH.KNITS Order Received \u2014 ${order.orderNumber}`,
+      text: [
+        `Assalam-o-Alaikum ${order.customer.fullName},`,
+        "",
+        "Thank you for choosing FIZAH.KNITS! Your order has been successfully received.",
+        "Our studio team will contact you shortly to confirm your handmade order.",
+        "",
+        `Order ID: ${order.orderNumber}`,
+        `Order Status: ${order.status}`,
+        `Payment Method: ${order.paymentMethod}`,
+        `Preferred Contact: ${order.contactPreference || "WhatsApp"}`,
+        "",
+        "Items Ordered:",
+        itemLinesText,
+        "",
+        `Subtotal: ${formatPkrServer(order.subtotal)}`,
+        order.discountAmount > 0 ? `Discount: -${formatPkrServer(order.discountAmount)}` : null,
+        `Delivery Charges: ${order.deliveryFee === 0 ? "Free Shipping" : formatPkrServer(order.deliveryFee)}`,
+        `Total Payable: ${formatPkrServer(order.total)}`,
+        "",
+        `Delivery Address: ${deliveryAddress}, ${order.customer.city}`,
+        `Questions? WhatsApp ${settings.whatsappDisplayNumber} or reply to ${settings.contactEmail}.`
+      ].filter((line) => line !== null).join("\n")
+    });
+    customerEmailSent = true;
+  } catch (err) {
+    console.error(
+      "Customer order confirmation email failed:",
+      err instanceof Error ? err.message : err
+    );
+  }
+  try {
+    await transporter.sendMail({
+      from,
+      to: adminTarget,
+      subject: `[New Order ${order.orderNumber}] ${order.customer.fullName} \u2014 ${formatPkrServer(order.total)}`,
+      text: [
+        `New Order Received on FIZAH.KNITS`,
+        "",
+        `Order ID: ${order.orderNumber}`,
+        `Customer: ${order.customer.fullName}`,
+        `Email: ${customerEmail}`,
+        `Primary Phone: ${primaryPhone}`,
+        `WhatsApp: ${whatsappPhone}`,
+        `Preferred Contact: ${order.contactPreference || "WhatsApp"}`,
+        `City: ${order.customer.city}`,
+        `Address: ${deliveryAddress}`,
+        order.customer.notes ? `Instructions: ${order.customer.notes}` : null,
+        "",
+        `Payment Method: ${order.paymentMethod} (${order.paymentStatus})`,
+        `Total Payable: ${formatPkrServer(order.total)}`,
+        "",
+        "Items:",
+        itemLinesText
+      ].filter((line) => line !== null).join("\n")
+    });
+    adminEmailSent = true;
+  } catch (err) {
+    console.error(
+      "Admin order notification email failed:",
+      err instanceof Error ? err.message : err
+    );
+  }
+  return { customerEmailSent, adminEmailSent };
+}
+
+// server/createApp.ts
+init_store2();
+
 // server/stores/mongoStore.ts
 init_products();
+init_shopLogic();
 init_defaults();
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 import mongoose2 from "mongoose";
 
 // server/models/index.ts
@@ -3105,6 +3481,7 @@ var CustomerSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     fullName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
+    whatsappPhone: { type: String, trim: true },
     city: { type: String, required: true, trim: true },
     address: { type: String, required: true, trim: true },
     ordersCount: { type: Number, default: 0, min: 0 },
@@ -3118,13 +3495,26 @@ var OrderItemEmbeddedSchema = new Schema(
     key: { type: String, required: true },
     productId: { type: String, required: true },
     name: { type: String, required: true },
+    productName: { type: String },
     price: { type: Number, required: true },
+    unitPrice: { type: Number },
+    lineTotal: { type: Number },
     selectedColor: { type: String, required: true },
     selectedColorHex: { type: String, required: true },
     selectedSize: { type: String, required: true },
     quantity: { type: Number, required: true, min: 1 },
     motif: { type: String, required: true },
-    primaryImage: { type: String }
+    primaryImage: { type: String },
+    productImage: { type: String }
+  },
+  { _id: false }
+);
+var OrderStatusHistorySchema = new Schema(
+  {
+    status: { type: String, required: true },
+    note: { type: String, default: "" },
+    updatedBy: { type: String, default: "" },
+    updatedAt: { type: String, required: true }
   },
   { _id: false }
 );
@@ -3132,13 +3522,36 @@ var OrderSchema = new Schema(
   {
     orderNumber: { type: String, required: true, unique: true, index: true },
     customerId: { type: String, index: true },
+    customerName: { type: String, trim: true },
+    email: { type: String, lowercase: true, trim: true, index: true },
+    primaryPhone: { type: String, trim: true, index: true },
+    whatsappPhone: { type: String, trim: true },
+    contactPreference: {
+      type: String,
+      enum: ["WhatsApp", "Phone Call", "Email"],
+      default: "WhatsApp"
+    },
+    contactVerificationStatus: {
+      type: String,
+      enum: ["UNVERIFIED", "EMAIL_VERIFIED", "PHONE_VERIFIED"],
+      default: "UNVERIFIED"
+    },
+    city: { type: String, trim: true },
+    deliveryAddress: { type: String, trim: true },
+    additionalInstructions: { type: String, default: "" },
     customer: {
       fullName: { type: String, required: true },
       phone: { type: String, required: true },
+      primaryPhone: { type: String },
+      whatsappPhone: { type: String },
+      sameAsPrimaryForWhatsapp: { type: Boolean, default: true },
+      contactPreference: { type: String, default: "WhatsApp" },
       email: { type: String, required: true, index: true },
       city: { type: String, required: true },
       address: { type: String, required: true },
-      notes: { type: String, default: "" }
+      deliveryAddress: { type: String },
+      notes: { type: String, default: "" },
+      additionalInstructions: { type: String, default: "" }
     },
     items: { type: [OrderItemEmbeddedSchema], default: [] },
     subtotal: { type: Number, required: true, min: 0 },
@@ -3148,15 +3561,32 @@ var OrderSchema = new Schema(
     total: { type: Number, required: true, min: 0 },
     paymentMethod: {
       type: String,
-      enum: ["Cash on Delivery", "WhatsApp Order"],
+      enum: ["Cash on Delivery", "Bank Transfer", "WhatsApp Order"],
       default: "Cash on Delivery"
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["UNPAID", "PENDING_VERIFICATION", "PAID", "REFUNDED"],
+      default: "UNPAID"
     },
     status: {
       type: String,
-      enum: ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"],
-      default: "PENDING",
+      enum: [
+        "PENDING_CONFIRMATION",
+        "PENDING",
+        "CONFIRMED",
+        "PROCESSING",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED",
+        "REFUNDED"
+      ],
+      default: "PENDING_CONFIRMATION",
       index: true
     },
+    adminNote: { type: String, default: "" },
+    statusHistory: { type: [OrderStatusHistorySchema], default: [] },
+    idempotencyKey: { type: String, unique: true, sparse: true },
     trackingNumber: { type: String },
     courierName: { type: String },
     estimatedDelivery: { type: String },
@@ -3164,6 +3594,7 @@ var OrderSchema = new Schema(
   },
   { timestamps: true }
 );
+OrderSchema.index({ createdAt: -1 });
 var OrderItemSchema = new Schema(
   {
     orderNumber: { type: String, required: true, index: true },
@@ -3347,28 +3778,95 @@ function mapProductDoc(doc) {
 }
 function mapOrderDoc(doc) {
   const c = doc.customer || {};
+  const primaryPhone = String(doc.primaryPhone || c.primaryPhone || c.phone || "");
+  const whatsappPhone = String(doc.whatsappPhone || c.whatsappPhone || primaryPhone);
+  const contactPreference = String(
+    doc.contactPreference || c.contactPreference || "WhatsApp"
+  );
+  const deliveryAddress = String(doc.deliveryAddress || c.deliveryAddress || c.address || "");
+  const additionalInstructions = String(
+    doc.additionalInstructions ?? c.additionalInstructions ?? c.notes ?? ""
+  );
+  const fullName = String(doc.customerName || c.fullName || "");
+  const email = String(doc.email || c.email || "");
+  const city = String(doc.city || c.city || "");
+  const status = String(doc.status || "PENDING_CONFIRMATION");
+  const paymentMethod = doc.paymentMethod === "Bank Transfer" ? "Bank Transfer" : doc.paymentMethod === "WhatsApp Order" ? "WhatsApp Order" : "Cash on Delivery";
+  const paymentStatus = String(
+    doc.paymentStatus || (paymentMethod === "Bank Transfer" ? "PENDING_VERIFICATION" : "UNPAID")
+  );
+  const rawItems = Array.isArray(doc.items) ? doc.items : [];
+  const items = rawItems.map((it) => {
+    const unitPrice = Number(it.unitPrice ?? it.price ?? 0);
+    const qty = Number(it.quantity ?? 1);
+    return {
+      key: String(it.key || ""),
+      productId: String(it.productId || ""),
+      name: String(it.productName || it.name || ""),
+      price: unitPrice,
+      unitPrice,
+      lineTotal: Number(it.lineTotal ?? unitPrice * qty),
+      selectedColor: String(it.selectedColor || ""),
+      selectedColorHex: String(it.selectedColorHex || "#FFF9F3"),
+      selectedSize: String(it.selectedSize || "One Size"),
+      quantity: qty,
+      motif: String(it.motif || "daisy-tote"),
+      primaryImage: it.primaryImage ? String(it.primaryImage) : it.productImage ? String(it.productImage) : void 0
+    };
+  });
+  const statusHistory = Array.isArray(doc.statusHistory) ? doc.statusHistory.map((h) => ({
+    status: String(h.status || status),
+    note: h.note ? String(h.note) : void 0,
+    updatedBy: h.updatedBy ? String(h.updatedBy) : void 0,
+    updatedAt: String(h.updatedAt || (/* @__PURE__ */ new Date()).toISOString())
+  })) : [];
   return {
     orderNumber: String(doc.orderNumber),
+    orderId: String(doc.orderNumber),
     customer: {
-      fullName: String(c.fullName || ""),
-      phone: String(c.phone || ""),
-      email: String(c.email || ""),
-      city: String(c.city || ""),
-      address: String(c.address || ""),
-      notes: String(c.notes || "")
+      fullName,
+      phone: primaryPhone,
+      primaryPhone,
+      whatsappPhone,
+      sameAsPrimaryForWhatsapp: typeof c.sameAsPrimaryForWhatsapp === "boolean" ? c.sameAsPrimaryForWhatsapp : whatsappPhone === primaryPhone,
+      contactPreference,
+      email,
+      city,
+      address: deliveryAddress,
+      deliveryAddress,
+      notes: additionalInstructions,
+      additionalInstructions
     },
-    items: Array.isArray(doc.items) ? doc.items : [],
+    customerName: fullName,
+    email,
+    primaryPhone,
+    whatsappPhone,
+    contactPreference,
+    contactVerificationStatus: String(
+      doc.contactVerificationStatus || "UNVERIFIED"
+    ),
+    city,
+    deliveryAddress,
+    additionalInstructions,
+    items,
     subtotal: Number(doc.subtotal || 0),
     discountAmount: Number(doc.discountAmount || 0),
     couponCode: doc.couponCode ? String(doc.couponCode) : void 0,
     deliveryFee: Number(doc.deliveryFee || 0),
+    deliveryCharges: Number(doc.deliveryFee || 0),
     total: Number(doc.total || 0),
-    paymentMethod: doc.paymentMethod === "WhatsApp Order" ? "WhatsApp Order" : "Cash on Delivery",
-    status: String(doc.status || "PENDING"),
+    totalAmount: Number(doc.total || 0),
+    paymentMethod,
+    paymentStatus,
+    status,
+    orderStatus: status,
+    adminNote: doc.adminNote ? String(doc.adminNote) : "",
+    statusHistory,
     trackingNumber: doc.trackingNumber ? String(doc.trackingNumber) : void 0,
     courierName: doc.courierName ? String(doc.courierName) : void 0,
     estimatedDelivery: doc.estimatedDelivery ? String(doc.estimatedDelivery) : void 0,
-    createdAt: doc.createdAt ? new Date(String(doc.createdAt)).toISOString() : (/* @__PURE__ */ new Date()).toISOString()
+    createdAt: doc.createdAt ? new Date(String(doc.createdAt)).toISOString() : (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: doc.updatedAt ? new Date(String(doc.updatedAt)).toISOString() : void 0
   };
 }
 var MongoStore = class _MongoStore {
@@ -3808,6 +4306,15 @@ var MongoStore = class _MongoStore {
     }));
   }
   async createOrder(input) {
+    const cleanIdempotencyKey = input.idempotencyKey?.trim() || void 0;
+    if (cleanIdempotencyKey) {
+      const existingOrder = await OrderModel.findOne({
+        idempotencyKey: cleanIdempotencyKey
+      }).lean();
+      if (existingOrder) {
+        return mapOrderDoc(existingOrder);
+      }
+    }
     const settings = await this.getSettings();
     if (!settings.storeAvailable) {
       throw new Error("Our boutique is temporarily paused for new orders. Please check back shortly.");
@@ -3815,147 +4322,238 @@ var MongoStore = class _MongoStore {
     if (!input.items.length) {
       throw new Error("At least one product is required to place an order.");
     }
+    const normalizedCustomer = normalizeCheckoutDetails(input.customer);
+    const primaryPhone = normalizedCustomer.primaryPhone || normalizedCustomer.phone;
+    const whatsappPhone = normalizedCustomer.whatsappPhone || primaryPhone;
+    const deliveryAddress = normalizedCustomer.deliveryAddress || normalizedCustomer.address;
+    const additionalInstructions = normalizedCustomer.additionalInstructions || normalizedCustomer.notes || "";
+    const contactPreference = normalizedCustomer.contactPreference || "WhatsApp";
     const session = await mongoose2.startSession();
     let createdOrderDoc = null;
     const executeOrder = async (useSession) => {
       const resolvedItems = [];
+      const decremented = [];
       let subtotal = 0;
-      for (const reqItem of input.items) {
-        const prodQuery = ProductModel.findOne({ id: String(reqItem.productId || "") });
-        if (useSession) prodQuery.session(useSession);
-        const prod = await prodQuery;
-        if (!prod || prod.published === false) {
-          throw new Error(`Product unavailable: ${String(reqItem.productId || "")}`);
+      try {
+        for (const reqItem of input.items) {
+          const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
+          const productId = String(reqItem.productId || "").trim();
+          const currentProd = await ProductModel.findOne({ id: productId }).session(useSession).lean();
+          if (!currentProd || currentProd.published === false) {
+            throw new Error(`Product unavailable: ${productId}`);
+          }
+          const prevProdDoc = await ProductModel.findOneAndUpdate(
+            {
+              id: productId,
+              published: { $ne: false },
+              inStock: true,
+              stockQty: { $gte: qty }
+            },
+            { $inc: { stockQty: -qty } },
+            { new: false, ...useSession ? { session: useSession } : {} }
+          );
+          if (!prevProdDoc) {
+            const latestStock = Number(currentProd.stockQty ?? 0);
+            throw new Error(
+              `Insufficient stock for "${String(currentProd.name)}". Only ${latestStock} remaining.`
+            );
+          }
+          decremented.push({ productId, qty });
+          const currentStock = Number(prevProdDoc.stockQty ?? 0);
+          const nextQty = Math.max(0, currentStock - qty);
+          if (nextQty <= 0) {
+            await ProductModel.updateOne(
+              { id: productId, stockQty: { $lte: 0 } },
+              { $set: { inStock: false, stockQty: 0 } },
+              useSession ? { session: useSession } : void 0
+            );
+          }
+          const unitPrice = typeof prevProdDoc.discountPrice === "number" && prevProdDoc.discountPrice > 0 && prevProdDoc.discountPrice < prevProdDoc.price ? prevProdDoc.discountPrice : prevProdDoc.price;
+          const colorObj = prevProdDoc.colors.find(
+            (c) => c.name === reqItem.selectedColor
+          ) || prevProdDoc.colors[0];
+          const resolvedColor = colorObj ? colorObj.name : "Warm Cream";
+          const resolvedHex = colorObj ? colorObj.hex : "#FFF9F3";
+          const resolvedSize = reqItem.selectedSize && String(reqItem.selectedSize).trim() || prevProdDoc.sizes?.[0] || "One Size";
+          const lineTotal = unitPrice * qty;
+          subtotal += lineTotal;
+          resolvedItems.push({
+            key: `${prevProdDoc.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
+            productId: prevProdDoc.id,
+            name: prevProdDoc.name,
+            price: unitPrice,
+            unitPrice,
+            lineTotal,
+            selectedColor: resolvedColor,
+            selectedColorHex: resolvedHex,
+            selectedSize: resolvedSize,
+            quantity: qty,
+            motif: prevProdDoc.motif,
+            primaryImage: prevProdDoc.primaryImage || void 0
+          });
+          await InventoryTransactionModel.create(
+            [
+              {
+                productId: prevProdDoc.id,
+                productName: prevProdDoc.name,
+                change: -qty,
+                previousQty: currentStock,
+                newQty: nextQty,
+                reason: "Customer order placed"
+              }
+            ],
+            useSession ? { session: useSession } : void 0
+          );
         }
-        const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
-        const currentStock = Number(prod.stockQty ?? 0);
-        if (currentStock < qty || prod.inStock === false) {
-          throw new Error(`Insufficient stock for "${prod.name}". Only ${currentStock} remaining.`);
+        let discountAmount = 0;
+        let appliedCouponCode;
+        if (input.couponCode && input.couponCode.trim()) {
+          const couponCheck = await this.validateCoupon(input.couponCode.trim(), subtotal);
+          if (!couponCheck.valid) {
+            throw new Error(couponCheck.reason || "Invalid coupon code.");
+          }
+          discountAmount = couponCheck.discountAmount;
+          appliedCouponCode = couponCheck.coupon?.code;
+          if (appliedCouponCode) {
+            await CouponModel.updateOne(
+              { code: appliedCouponCode },
+              { $inc: { usedCount: 1 } },
+              useSession ? { session: useSession } : void 0
+            );
+          }
         }
-        const unitPrice = typeof prod.discountPrice === "number" && prod.discountPrice > 0 && prod.discountPrice < prod.price ? prod.discountPrice : prod.price;
-        const colorObj = prod.colors.find(
-          (c) => c.name === reqItem.selectedColor
-        ) || prod.colors[0];
-        const resolvedColor = colorObj ? colorObj.name : "Warm Cream";
-        const resolvedHex = colorObj ? colorObj.hex : "#FFF9F3";
-        const resolvedSize = reqItem.selectedSize && String(reqItem.selectedSize).trim() || prod.sizes?.[0] || "One Size";
-        subtotal += unitPrice * qty;
-        resolvedItems.push({
-          key: `${prod.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
-          productId: prod.id,
-          name: prod.name,
-          price: unitPrice,
-          selectedColor: resolvedColor,
-          selectedColorHex: resolvedHex,
-          selectedSize: resolvedSize,
-          quantity: qty,
-          motif: prod.motif,
-          primaryImage: prod.primaryImage || void 0
-        });
-        const nextQty = currentStock - qty;
-        prod.stockQty = nextQty;
-        prod.inStock = nextQty > 0;
-        await prod.save(useSession ? { session: useSession } : void 0);
-        await InventoryTransactionModel.create(
+        const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+        const deliveryFee = resolveDeliveryFee(
+          settings,
+          subtotalAfterDiscount,
+          normalizedCustomer.city
+        );
+        const total = subtotalAfterDiscount + deliveryFee;
+        let orderNumber = generateSecureOrderNumber();
+        const clash = await OrderModel.findOne({ orderNumber }).session(useSession).lean();
+        if (clash) {
+          orderNumber = generateSecureOrderNumber();
+        }
+        const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        const paymentStatus = input.paymentMethod === "Bank Transfer" ? "PENDING_VERIFICATION" : "UNPAID";
+        const customerDoc = await CustomerModel.findOneAndUpdate(
+          { email: normalizedCustomer.email },
+          {
+            $set: {
+              email: normalizedCustomer.email,
+              fullName: normalizedCustomer.fullName,
+              phone: primaryPhone,
+              whatsappPhone,
+              city: normalizedCustomer.city,
+              address: deliveryAddress,
+              lastOrderAt: /* @__PURE__ */ new Date()
+            },
+            $inc: { ordersCount: 1, totalSpent: total }
+          },
+          {
+            upsert: true,
+            new: true,
+            ...useSession ? { session: useSession } : {}
+          }
+        );
+        const [orderDoc] = await OrderModel.create(
           [
             {
-              productId: prod.id,
-              productName: prod.name,
-              change: -qty,
-              previousQty: currentStock,
-              newQty: nextQty,
-              reason: "Customer order placed"
+              orderNumber,
+              customerId: String(customerDoc._id),
+              customerName: normalizedCustomer.fullName,
+              email: normalizedCustomer.email,
+              primaryPhone,
+              whatsappPhone,
+              contactPreference,
+              contactVerificationStatus: "UNVERIFIED",
+              city: normalizedCustomer.city,
+              deliveryAddress,
+              additionalInstructions,
+              customer: {
+                fullName: normalizedCustomer.fullName,
+                phone: primaryPhone,
+                primaryPhone,
+                whatsappPhone,
+                sameAsPrimaryForWhatsapp: normalizedCustomer.sameAsPrimaryForWhatsapp !== false,
+                contactPreference,
+                email: normalizedCustomer.email,
+                city: normalizedCustomer.city,
+                address: deliveryAddress,
+                deliveryAddress,
+                notes: additionalInstructions,
+                additionalInstructions
+              },
+              items: resolvedItems.map((it) => ({
+                ...it,
+                productName: it.name,
+                productImage: it.primaryImage,
+                unitPrice: it.unitPrice ?? it.price,
+                lineTotal: it.lineTotal ?? it.price * it.quantity
+              })),
+              subtotal,
+              discountAmount,
+              couponCode: appliedCouponCode,
+              deliveryFee,
+              total,
+              paymentMethod: input.paymentMethod,
+              paymentStatus,
+              status: "PENDING_CONFIRMATION",
+              adminNote: "",
+              statusHistory: [
+                {
+                  status: "PENDING_CONFIRMATION",
+                  note: "Order received by FIZAH.KNITS",
+                  updatedBy: "customer",
+                  updatedAt: nowIso
+                }
+              ],
+              ...cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {},
+              estimatedDelivery: settings.estimatedDeliveryText
             }
           ],
           useSession ? { session: useSession } : void 0
         );
-      }
-      let discountAmount = 0;
-      let appliedCouponCode;
-      if (input.couponCode && input.couponCode.trim()) {
-        const couponCheck = await this.validateCoupon(input.couponCode.trim(), subtotal);
-        if (!couponCheck.valid) {
-          throw new Error(couponCheck.reason || "Invalid coupon code.");
-        }
-        discountAmount = couponCheck.discountAmount;
-        appliedCouponCode = couponCheck.coupon?.code;
-        if (appliedCouponCode) {
-          await CouponModel.updateOne(
-            { code: appliedCouponCode },
-            { $inc: { usedCount: 1 } },
-            useSession ? { session: useSession } : void 0
-          );
-        }
-      }
-      const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
-      const deliveryFee = resolveDeliveryFee(settings, subtotalAfterDiscount, input.customer.city);
-      const total = subtotalAfterDiscount + deliveryFee;
-      const orderNumber = `FK-${Math.floor(1e3 + Math.random() * 9e3)}${Date.now().toString().slice(-2)}`;
-      const normalizedEmail = input.customer.email.trim().toLowerCase();
-      const customerDoc = await CustomerModel.findOneAndUpdate(
-        { email: normalizedEmail },
-        {
-          $set: {
-            email: normalizedEmail,
-            fullName: input.customer.fullName.trim(),
-            phone: input.customer.phone.trim(),
-            city: input.customer.city.trim(),
-            address: input.customer.address.trim(),
-            lastOrderAt: /* @__PURE__ */ new Date()
-          },
-          $inc: { ordersCount: 1, totalSpent: total }
-        },
-        {
-          upsert: true,
-          new: true,
-          ...useSession ? { session: useSession } : {}
-        }
-      );
-      const [orderDoc] = await OrderModel.create(
-        [
-          {
+        await OrderItemModel.insertMany(
+          resolvedItems.map((it) => ({
             orderNumber,
-            customerId: String(customerDoc._id),
-            customer: {
-              fullName: input.customer.fullName.trim(),
-              phone: input.customer.phone.trim(),
-              email: normalizedEmail,
-              city: input.customer.city.trim(),
-              address: input.customer.address.trim(),
-              notes: (input.customer.notes || "").trim()
-            },
-            items: resolvedItems,
-            subtotal,
-            discountAmount,
-            couponCode: appliedCouponCode,
-            deliveryFee,
-            total,
-            paymentMethod: input.paymentMethod,
-            status: "PENDING",
-            estimatedDelivery: settings.estimatedDeliveryText
+            productId: it.productId,
+            name: it.name,
+            price: it.price,
+            selectedColor: it.selectedColor,
+            selectedSize: it.selectedSize,
+            quantity: it.quantity
+          })),
+          useSession ? { session: useSession } : {}
+        );
+        createdOrderDoc = orderDoc.toObject();
+      } catch (err) {
+        if (!useSession && decremented.length > 0) {
+          for (const d of decremented) {
+            await ProductModel.updateOne(
+              { id: d.productId },
+              { $inc: { stockQty: d.qty }, $set: { inStock: true } }
+            ).catch(() => void 0);
           }
-        ],
-        useSession ? { session: useSession } : void 0
-      );
-      await OrderItemModel.insertMany(
-        resolvedItems.map((it) => ({
-          orderNumber,
-          productId: it.productId,
-          name: it.name,
-          price: it.price,
-          selectedColor: it.selectedColor,
-          selectedSize: it.selectedSize,
-          quantity: it.quantity
-        })),
-        useSession ? { session: useSession } : {}
-      );
-      createdOrderDoc = orderDoc.toObject();
+        }
+        throw err;
+      }
     };
     try {
       await session.withTransaction(async () => {
         await executeOrder(session);
       });
     } catch (txErr) {
+      const errCode = txErr?.code;
+      if (errCode === 11e3 && cleanIdempotencyKey) {
+        const existingOrder = await OrderModel.findOne({
+          idempotencyKey: cleanIdempotencyKey
+        }).lean();
+        if (existingOrder) {
+          await session.endSession();
+          return mapOrderDoc(existingOrder);
+        }
+      }
       const msg = txErr instanceof Error ? txErr.message : "";
       if (msg.includes("Transaction numbers are only allowed") || msg.includes("replica set")) {
         await executeOrder(null);
@@ -3972,12 +4570,14 @@ var MongoStore = class _MongoStore {
     return docs.map((d) => mapOrderDoc(d));
   }
   async getOrderByNumber(orderNumber) {
-    const doc = await OrderModel.findOne({ orderNumber }).lean();
+    const doc = await OrderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() }).lean();
     return doc ? mapOrderDoc(doc) : null;
   }
   async updateOrderStatus(orderNumber, patch, adminEmail) {
-    const order = await OrderModel.findOne({ orderNumber });
+    const order = await OrderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() });
     if (!order) return null;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const prevStatus = String(order.status || "PENDING_CONFIRMATION");
     if (patch.status) {
       const cancellingOrRefunding = (patch.status === "CANCELLED" || patch.status === "REFUNDED") && !order.stockRestored;
       if (cancellingOrRefunding) {
@@ -3994,9 +4594,30 @@ var MongoStore = class _MongoStore {
       }
       order.status = patch.status;
     }
+    if (patch.paymentStatus) order.paymentStatus = patch.paymentStatus;
+    if (patch.adminNote !== void 0) order.adminNote = patch.adminNote;
     if (patch.trackingNumber !== void 0) order.trackingNumber = patch.trackingNumber;
     if (patch.courierName !== void 0) order.courierName = patch.courierName;
     if (patch.estimatedDelivery !== void 0) order.estimatedDelivery = patch.estimatedDelivery;
+    if (patch.status && (patch.status !== prevStatus || patch.adminNote)) {
+      const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+      history.push({
+        status: patch.status,
+        note: patch.adminNote || `Status updated to ${patch.status}`,
+        updatedBy: adminEmail || "admin",
+        updatedAt: nowIso
+      });
+      order.statusHistory = history;
+    } else if (patch.adminNote !== void 0 && !patch.status && patch.adminNote.trim()) {
+      const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+      history.push({
+        status: prevStatus,
+        note: patch.adminNote.trim(),
+        updatedBy: adminEmail || "admin",
+        updatedAt: nowIso
+      });
+      order.statusHistory = history;
+    }
     await order.save();
     return mapOrderDoc(order.toObject());
   }
@@ -4007,6 +4628,7 @@ var MongoStore = class _MongoStore {
       email: String(d.email),
       fullName: String(d.fullName),
       phone: String(d.phone),
+      whatsappPhone: d.whatsappPhone ? String(d.whatsappPhone) : String(d.phone),
       city: String(d.city),
       address: String(d.address),
       ordersCount: Number(d.ordersCount || 0),
@@ -4381,7 +5003,7 @@ var MongoStore = class _MongoStore {
     };
   }
   async getOrCreateSessionSecret() {
-    const generated = crypto2.randomBytes(32).toString("hex");
+    const generated = crypto3.randomBytes(32).toString("hex");
     const doc = await WebsiteSettingModel.findOneAndUpdate(
       { key: "__session_signing_key" },
       {
@@ -4405,38 +5027,22 @@ var MongoStore = class _MongoStore {
   }
 };
 
-// src/utils/shopLogic.ts
-init_store();
-function validateCheckoutForm(details) {
-  const errors = {};
-  if (!details.fullName.trim() || details.fullName.trim().length < 2) {
-    errors.fullName = "Please enter your full name.";
-  }
-  const phoneDigits = details.phone.replace(/[^\d+]/g, "");
-  if (!phoneDigits || phoneDigits.length < 10) {
-    errors.phone = "Please enter a valid contact phone number (at least 10 digits).";
-  }
-  const email = details.email.trim();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = "Please enter a valid email address.";
-  }
-  if (!details.city.trim() || details.city.trim().length < 2) {
-    errors.city = "Please enter your city.";
-  }
-  if (!details.address.trim() || details.address.trim().length < 6) {
-    errors.address = "Please enter your complete delivery address.";
-  }
-  return errors;
-}
-
 // server/createApp.ts
+init_shopLogic();
 var VALID_ORDER_STATUSES = [
+  "PENDING_CONFIRMATION",
   "PENDING",
   "CONFIRMED",
   "PROCESSING",
   "SHIPPED",
   "DELIVERED",
   "CANCELLED",
+  "REFUNDED"
+];
+var VALID_PAYMENT_STATUSES = [
+  "UNPAID",
+  "PENDING_VERIFICATION",
+  "PAID",
   "REFUNDED"
 ];
 var VALID_INQUIRY_STATUSES = ["New", "Replied", "Archived"];
@@ -4568,7 +5174,7 @@ async function createApiApp() {
   const store = await initializeStore();
   await seedInitialAdminFromEnv(store);
   const sessionSecretSource = process.env.SESSION_SECRET?.trim() || await store.getOrCreateSessionSecret();
-  const sessionSecret = crypto4.createHash("sha256").update(sessionSecretSource).digest();
+  const sessionSecret = crypto5.createHash("sha256").update(sessionSecretSource).digest();
   const app = express();
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -4642,10 +5248,19 @@ async function createApiApp() {
   });
   const formLimiter = rateLimit({
     windowMs: 15 * 60 * 1e3,
-    max: 40,
+    max: 25,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Too many submissions. Please wait a few minutes." }
+  });
+  const strictSubmissionLimiter = rateLimit({
+    windowMs: 15 * 60 * 1e3,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: "Too many order or contact submissions from your network. Please wait 15 minutes before trying again."
+    }
   });
   app.use("/api", apiLimiter);
   async function requireAdminAuth(req, res, next) {
@@ -4813,7 +5428,73 @@ async function createApiApp() {
       next(err);
     }
   });
-  app.post("/api/orders", formLimiter, async (req, res) => {
+  app.post("/api/orders/preview", async (req, res, next) => {
+    try {
+      const settings = await store.getSettings();
+      const body = req.body;
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const resolvedItems = [];
+      const stockWarnings = [];
+      let subtotal = 0;
+      for (const reqItem of rawItems) {
+        const product = await store.getProductById(String(reqItem.productId || "").trim());
+        const quantity = Math.max(1, Math.min(20, Math.round(Number(reqItem.quantity) || 1)));
+        if (!product || product.published === false) {
+          stockWarnings.push(`"${String(reqItem.productId)}" is no longer available.`);
+          continue;
+        }
+        const availableStock = product.stockQty ?? 12;
+        const inStock = product.inStock !== false && availableStock >= quantity;
+        if (!inStock) {
+          stockWarnings.push(
+            availableStock <= 0 ? `"${product.name}" is currently out of stock.` : `"${product.name}" only has ${availableStock} piece(s) remaining.`
+          );
+        }
+        const unitPrice = getEffectiveProductPrice(product);
+        const lineTotal = unitPrice * quantity;
+        subtotal += lineTotal;
+        resolvedItems.push({
+          productId: product.id,
+          name: product.name,
+          selectedColor: String(reqItem.selectedColor || product.colors[0]?.name || "Pastel Pink"),
+          selectedSize: String(reqItem.selectedSize || product.sizes?.[0] || "One Size"),
+          quantity,
+          unitPrice,
+          lineTotal,
+          inStock,
+          availableStock
+        });
+      }
+      let discountAmount = 0;
+      let appliedCouponCode;
+      if (typeof body.couponCode === "string" && body.couponCode.trim()) {
+        const couponRes = await store.validateCoupon(body.couponCode.trim(), subtotal);
+        if (couponRes.valid) {
+          discountAmount = couponRes.discountAmount;
+          appliedCouponCode = couponRes.coupon?.code;
+        }
+      }
+      const afterDiscount = Math.max(0, subtotal - discountAmount);
+      const city = String(body.city || "").trim();
+      const deliveryFee = afterDiscount > 0 ? resolveDeliveryFee(settings, afterDiscount, city) : 0;
+      const total = afterDiscount + deliveryFee;
+      res.json({
+        items: resolvedItems,
+        subtotal,
+        discountAmount,
+        couponCode: appliedCouponCode,
+        deliveryFee,
+        total,
+        stockWarnings,
+        bankTransferAvailable: Boolean(
+          settings.bankTransferEnabled && settings.bankAccountNumber?.trim()
+        )
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.post("/api/orders", strictSubmissionLimiter, async (req, res) => {
     try {
       const settings = await store.getSettings();
       if (!settings.storeAvailable) {
@@ -4823,30 +5504,60 @@ async function createApiApp() {
         return;
       }
       const body = req.body;
-      const customer = {
-        fullName: String(body.customer?.fullName || "").trim(),
-        phone: String(body.customer?.phone || "").trim(),
-        email: String(body.customer?.email || "").trim(),
-        city: String(body.customer?.city || "").trim(),
-        address: String(body.customer?.address || "").trim(),
-        notes: String(body.customer?.notes || "").trim()
+      const rawCustomer = body.customer || {};
+      const customerInput = {
+        fullName: String(rawCustomer.fullName || ""),
+        phone: String(rawCustomer.primaryPhone ?? rawCustomer.phone ?? ""),
+        primaryPhone: String(rawCustomer.primaryPhone ?? rawCustomer.phone ?? ""),
+        whatsappPhone: String(rawCustomer.whatsappPhone || ""),
+        sameAsPrimaryForWhatsapp: rawCustomer.sameAsPrimaryForWhatsapp !== false,
+        contactPreference: rawCustomer.contactPreference === "Phone Call" || rawCustomer.contactPreference === "Email" || rawCustomer.contactPreference === "WhatsApp" ? rawCustomer.contactPreference : "WhatsApp",
+        email: String(rawCustomer.email || ""),
+        city: String(rawCustomer.city || ""),
+        address: String(rawCustomer.deliveryAddress ?? rawCustomer.address ?? ""),
+        deliveryAddress: String(rawCustomer.deliveryAddress ?? rawCustomer.address ?? ""),
+        notes: String(rawCustomer.additionalInstructions ?? rawCustomer.notes ?? ""),
+        additionalInstructions: String(rawCustomer.additionalInstructions ?? rawCustomer.notes ?? "")
       };
-      const errors = validateCheckoutForm(customer);
+      const errors = validateCheckoutForm(customerInput);
       if (Object.keys(errors).length > 0) {
         res.status(400).json({
-          error: "Please complete all required delivery details.",
+          error: "Please review the highlighted customer and delivery fields.",
           errors
         });
         return;
       }
-      const paymentMethod = body.paymentMethod === "WhatsApp Order" ? "WhatsApp Order" : "Cash on Delivery";
+      const customer = normalizeCheckoutDetails(customerInput);
+      let paymentMethod = "Cash on Delivery";
+      if (body.paymentMethod === "Bank Transfer") {
+        if (!settings.bankTransferEnabled || !settings.bankAccountNumber?.trim()) {
+          res.status(400).json({
+            error: "Bank Transfer is not currently available. Please choose Cash on Delivery."
+          });
+          return;
+        }
+        paymentMethod = "Bank Transfer";
+      } else if (body.paymentMethod === "WhatsApp Order") {
+        paymentMethod = "WhatsApp Order";
+      } else if (body.paymentMethod && body.paymentMethod !== "Cash on Delivery") {
+        res.status(400).json({ error: "Selected payment method is not supported." });
+        return;
+      }
+      const idempotencyKey = typeof body.idempotencyKey === "string" && body.idempotencyKey.trim() ? body.idempotencyKey.trim().slice(0, 128) : req.get("Idempotency-Key")?.trim().slice(0, 128) || void 0;
       const order = await store.createOrder({
         customer,
         items: Array.isArray(body.items) ? body.items : [],
         paymentMethod,
-        couponCode: typeof body.couponCode === "string" ? body.couponCode.trim() : void 0
+        couponCode: typeof body.couponCode === "string" ? body.couponCode.trim() : void 0,
+        idempotencyKey
       });
-      res.status(201).json({ order });
+      const emailResult = await sendOrderEmailNotifications(order, settings);
+      res.status(201).json({
+        order,
+        emailNotificationSent: emailResult.customerEmailSent,
+        adminEmailNotificationSent: emailResult.adminEmailSent,
+        emailNotificationsConfigured: isEmailNotificationConfigured()
+      });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : "Unable to place order."
@@ -4855,14 +5566,14 @@ async function createApiApp() {
   });
   app.get("/api/orders/track", async (req, res, next) => {
     try {
-      const orderNumber = String(req.query.orderNumber || "").trim();
-      const email = String(req.query.email || "").trim().toLowerCase();
+      const orderNumber = String(req.query.orderNumber || "").trim().toUpperCase();
+      const email = normalizeEmail(String(req.query.email || ""));
       if (!orderNumber || !email) {
         res.status(400).json({ error: "Order number and email address are required." });
         return;
       }
       const order = await store.getOrderByNumber(orderNumber);
-      if (!order || order.customer.email.trim().toLowerCase() !== email) {
+      if (!order || normalizeEmail(order.customer.email) !== email) {
         res.status(404).json({ error: "No matching order was found for that order number and email." });
         return;
       }
@@ -4870,10 +5581,15 @@ async function createApiApp() {
         order: {
           orderNumber: order.orderNumber,
           status: order.status,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
           trackingNumber: order.trackingNumber,
           courierName: order.courierName,
           estimatedDelivery: order.estimatedDelivery,
           createdAt: order.createdAt,
+          subtotal: order.subtotal,
+          discountAmount: order.discountAmount,
+          deliveryFee: order.deliveryFee,
           total: order.total,
           items: order.items
         }
@@ -4882,19 +5598,19 @@ async function createApiApp() {
       next(err);
     }
   });
-  app.post("/api/custom-orders", formLimiter, async (req, res) => {
+  app.post("/api/custom-orders", strictSubmissionLimiter, async (req, res) => {
     try {
       const b = req.body;
       const customerName = String(b.customerName || "").trim();
       const phone = String(b.phone || "").trim();
-      const email = String(b.email || "").trim();
+      const email = normalizeEmail(String(b.email || ""));
       const productIdea = String(b.productIdea || "").trim();
       const preferredColor = String(b.preferredColor || "").trim();
       const preferredSize = String(b.preferredSize || "").trim();
       const budget = String(b.budget || "").trim();
       const instructions = String(b.instructions || "").trim();
       const referenceImageUrl = isValidImageUrl(b.referenceImageUrl) ? String(b.referenceImageUrl).trim() : void 0;
-      if (!customerName || phone.length < 7 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !productIdea || instructions.length < 10) {
+      if (!customerName || phone.length < 7 || !isValidEmailAddress(email) || !productIdea || instructions.length < 10) {
         res.status(400).json({
           error: "Please enter your name, contact phone, valid email, design idea, and at least 10 characters of notes."
         });
@@ -4916,14 +5632,14 @@ async function createApiApp() {
       res.status(400).json({ error: err instanceof Error ? err.message : "Unable to submit custom order." });
     }
   });
-  app.post("/api/inquiries", formLimiter, async (req, res, next) => {
+  app.post("/api/inquiries", strictSubmissionLimiter, async (req, res, next) => {
     try {
       const body = req.body;
       const name = String(body.name || "").trim();
-      const email = String(body.email || "").trim();
+      const email = normalizeEmail(String(body.email || ""));
       const topic = String(body.topic || "Custom Crochet Order").trim();
       const message = String(body.message || "").trim();
-      if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 10) {
+      if (!name || !isValidEmailAddress(email) || message.length < 10) {
         res.status(400).json({
           error: "Please provide your name, a valid email address, and at least 10 characters in your message."
         });
@@ -5220,7 +5936,7 @@ async function createApiApp() {
         res.status(400).json({ error: "Please enter your admin email address." });
         return;
       }
-      const rawToken = crypto4.randomBytes(24).toString("hex");
+      const rawToken = crypto5.randomBytes(24).toString("hex");
       const tokenHash = hashOpaqueToken(rawToken);
       const expiresAt = new Date(Date.now() + 30 * 60 * 1e3).toISOString();
       const exists = await store.setAdminResetToken(email, tokenHash, expiresAt);
@@ -5751,31 +6467,41 @@ async function createApiApp() {
         "Order Number",
         "Date",
         "Customer Name",
-        "Phone",
+        "Primary Phone",
+        "WhatsApp Phone",
+        "Preferred Contact",
         "Email",
         "City",
+        "Address",
         "Payment Method",
-        "Status",
+        "Payment Status",
+        "Order Status",
         "Subtotal",
         "Discount",
         "Delivery",
         "Total",
-        "Tracking Number"
+        "Tracking Number",
+        "Admin Note"
       ];
       const rows = orders.map((o) => [
         o.orderNumber,
         o.createdAt,
         o.customer.fullName,
-        o.customer.phone,
-        o.customer.email,
+        o.primaryPhone || o.customer.primaryPhone || o.customer.phone,
+        o.whatsappPhone || o.customer.whatsappPhone || o.customer.phone,
+        o.contactPreference || o.customer.contactPreference || "WhatsApp",
+        o.email || o.customer.email,
         o.customer.city,
+        o.deliveryAddress || o.customer.deliveryAddress || o.customer.address,
         o.paymentMethod,
+        o.paymentStatus,
         o.status,
         o.subtotal,
         o.discountAmount,
         o.deliveryFee,
         o.total,
-        o.trackingNumber || ""
+        o.trackingNumber || "",
+        o.adminNote || ""
       ]);
       const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(",")).join("\n");
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -5805,10 +6531,16 @@ async function createApiApp() {
         res.status(400).json({ error: "Invalid order status." });
         return;
       }
+      if (b.paymentStatus && !VALID_PAYMENT_STATUSES.includes(b.paymentStatus)) {
+        res.status(400).json({ error: "Invalid payment status." });
+        return;
+      }
       const updated = await store.updateOrderStatus(
         orderNumber,
         {
           status: b.status,
+          paymentStatus: b.paymentStatus,
+          adminNote: typeof b.adminNote === "string" ? b.adminNote.trim().slice(0, 1e3) : void 0,
           trackingNumber: typeof b.trackingNumber === "string" ? b.trackingNumber.trim() : void 0,
           courierName: typeof b.courierName === "string" ? b.courierName.trim() : void 0,
           estimatedDelivery: typeof b.estimatedDelivery === "string" ? b.estimatedDelivery.trim() : void 0
@@ -5824,7 +6556,7 @@ async function createApiApp() {
         adminEmail: req.adminUser.email,
         action: "UPDATE_ORDER_STATUS",
         recordId: updated.orderNumber,
-        metadata: `${updated.status}${updated.trackingNumber ? ` \xB7 ${updated.trackingNumber}` : ""}`,
+        metadata: `${updated.status} \xB7 ${updated.paymentStatus}${updated.trackingNumber ? ` \xB7 ${updated.trackingNumber}` : ""}`,
         ipAddress: req.ip
       });
       res.json({ order: updated });

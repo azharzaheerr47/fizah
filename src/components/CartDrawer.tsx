@@ -18,6 +18,7 @@ interface CartDrawerProps {
   onClose: () => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemoveItem: (key: string) => void;
+  onProceedToCheckout?: () => void;
   onNavigate: (route: PageRoute) => void;
 }
 
@@ -28,6 +29,7 @@ export function CartDrawer({
   onClose,
   onUpdateQty,
   onRemoveItem,
+  onProceedToCheckout,
   onNavigate,
 }: CartDrawerProps) {
   if (!open) return null;
@@ -203,8 +205,12 @@ export function CartDrawer({
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
-                  onNavigate({ page: 'checkout' });
+                  if (onProceedToCheckout) {
+                    onProceedToCheckout();
+                  } else {
+                    onClose();
+                    onNavigate({ page: 'checkout' });
+                  }
                 }}
                 className="w-full rounded-full bg-[#76546A] py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
               >

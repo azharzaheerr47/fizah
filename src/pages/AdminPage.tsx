@@ -186,7 +186,7 @@ export function AdminPage({
 
   return (
     <div className="min-h-[82vh] bg-[#FFF9F3]">
-      <div className="mx-auto flex max-w-7xl flex-col lg:flex-row">
+      <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
         {/* Desktop Sidebar */}
         <aside className="hidden w-64 shrink-0 border-r border-[#EBDCE1] bg-white px-4 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
           <div className="border-b border-[#F5E6EA] px-2 pb-3.5">
@@ -238,7 +238,7 @@ export function AdminPage({
         </aside>
 
         {/* Main Content */}
-        <div className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {/* Header */}
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#EBDCE1] pb-4">
             <div className="flex items-center gap-3">

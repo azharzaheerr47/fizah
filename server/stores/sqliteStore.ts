@@ -11,6 +11,8 @@ import type {
   CategoryRecord,
   CheckoutDetails,
   CollectionRecord,
+  ContactPreference,
+  ContactVerificationStatus,
   CouponRecord,
   CustomOrderRecord,
   CustomOrderStatus,
@@ -21,6 +23,9 @@ import type {
   MediaAssetRecord,
   OrderRecord,
   OrderStatus,
+  OrderStatusHistoryEntry,
+  PaymentMethodType,
+  PaymentStatus,
   Product,
   ProductGalleryImage,
   ReviewRecord,
@@ -28,6 +33,7 @@ import type {
   WebsiteSettingsRecord,
   YarnColor,
 } from '../../src/types/shop.ts';
+import { normalizeCheckoutDetails } from '../../src/utils/shopLogic.ts';
 import {
   buildDefaultCategories,
   buildDefaultCollections,
@@ -36,6 +42,7 @@ import {
 import {
   buildAnalyticsOverview,
   calculateCouponDiscount,
+  generateSecureOrderNumber,
   resolveDeliveryFee,
   type AdminRecordInternal,
   type RequestedOrderItem,
@@ -59,7 +66,10 @@ export class SqliteStore implements StoreRepository {
     const defaultDir = process.env.VERCEL
       ? '/tmp'
       : path.resolve(process.cwd(), 'data');
-    const resolvedPath = dbPath || path.join(defaultDir, 'fizah_knits.db');
+    const resolvedPath =
+      dbPath ||
+      process.env.SQLITE_DB_PATH?.trim() ||
+      path.join(defaultDir, 'fizah_knits.db');
     if (resolvedPath !== ':memory:') {
       fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
     }
@@ -295,23 +305,44 @@ export class SqliteStore implements StoreRepository {
       }
     }
 
+    const custCols = (
+      this.db.prepare(`PRAGMA table_info(customers)`).all() as { name: string }[]
+    ).map((c) => c.name);
+    if (!custCols.includes('whatsapp_phone')) {
+      this.db.exec(`ALTER TABLE customers ADD COLUMN whatsapp_phone TEXT`);
+    }
+
     const orderCols = (
       this.db.prepare(`PRAGMA table_info(orders)`).all() as { name: string }[]
     ).map((c) => c.name);
     const missingOrderCols: [string, string][] = [
       ['customer_id', 'TEXT'],
+      ['primary_phone', 'TEXT'],
+      ['whatsapp_phone', 'TEXT'],
+      ['contact_preference', "TEXT NOT NULL DEFAULT 'WhatsApp'"],
+      ['contact_verification_status', "TEXT NOT NULL DEFAULT 'UNVERIFIED'"],
+      ['payment_status', "TEXT NOT NULL DEFAULT 'UNPAID'"],
+      ['admin_note', "TEXT NOT NULL DEFAULT ''"],
+      ['status_history_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['idempotency_key', 'TEXT'],
       ['discount_amount', 'INTEGER NOT NULL DEFAULT 0'],
       ['coupon_code', 'TEXT'],
       ['tracking_number', 'TEXT'],
       ['courier_name', 'TEXT'],
       ['estimated_delivery', 'TEXT'],
       ['stock_restored', 'INTEGER NOT NULL DEFAULT 0'],
+      ['updated_at', 'TEXT'],
     ];
     for (const [col, def] of missingOrderCols) {
       if (!orderCols.includes(col)) {
         this.db.exec(`ALTER TABLE orders ADD COLUMN ${col} ${def}`);
       }
     }
+    this.db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key
+      ON orders(idempotency_key)
+      WHERE idempotency_key IS NOT NULL
+    `);
   }
 
   private seedDefaultsIfEmpty() {
@@ -476,29 +507,81 @@ export class SqliteStore implements StoreRepository {
   }
 
   private mapOrder(row: Record<string, unknown>): OrderRecord {
+    const primaryPhone = String(row.primary_phone || row.phone || '');
+    const whatsappPhone = String(row.whatsapp_phone || primaryPhone);
+    const contactPreference = String(row.contact_preference || 'WhatsApp') as ContactPreference;
+    const status = String(row.status || 'PENDING_CONFIRMATION').toUpperCase() as OrderStatus;
+    const paymentMethod: PaymentMethodType =
+      row.payment_method === 'Bank Transfer'
+        ? 'Bank Transfer'
+        : row.payment_method === 'WhatsApp Order'
+        ? 'WhatsApp Order'
+        : 'Cash on Delivery';
+    const paymentStatus: PaymentStatus = String(
+      row.payment_status || (paymentMethod === 'Bank Transfer' ? 'PENDING_VERIFICATION' : 'UNPAID')
+    ) as PaymentStatus;
+    const fullName = String(row.full_name || '');
+    const email = String(row.email || '');
+    const city = String(row.city || '');
+    const address = String(row.address || '');
+    const notes = String(row.notes || '');
+    const rawItems = JSON.parse(String(row.items_json || '[]')) as CartItem[];
+    const items = rawItems.map((it) => ({
+      ...it,
+      unitPrice: it.unitPrice ?? it.price,
+      lineTotal: it.lineTotal ?? it.price * it.quantity,
+    }));
+    const statusHistory = JSON.parse(
+      String(row.status_history_json || '[]')
+    ) as OrderStatusHistoryEntry[];
+
     return {
       orderNumber: String(row.order_number),
+      orderId: String(row.order_number),
       customer: {
-        fullName: String(row.full_name),
-        phone: String(row.phone),
-        email: String(row.email),
-        city: String(row.city),
-        address: String(row.address),
-        notes: String(row.notes || ''),
+        fullName,
+        phone: primaryPhone,
+        primaryPhone,
+        whatsappPhone,
+        sameAsPrimaryForWhatsapp: whatsappPhone === primaryPhone,
+        contactPreference,
+        email,
+        city,
+        address,
+        deliveryAddress: address,
+        notes,
+        additionalInstructions: notes,
       },
-      items: JSON.parse(String(row.items_json || '[]')) as CartItem[],
+      customerName: fullName,
+      email,
+      primaryPhone,
+      whatsappPhone,
+      contactPreference,
+      contactVerificationStatus: String(
+        row.contact_verification_status || 'UNVERIFIED'
+      ) as ContactVerificationStatus,
+      city,
+      deliveryAddress: address,
+      additionalInstructions: notes,
+      items,
       subtotal: Number(row.subtotal),
       discountAmount: Number(row.discount_amount || 0),
       couponCode: row.coupon_code ? String(row.coupon_code) : undefined,
       deliveryFee: Number(row.delivery_fee),
+      deliveryCharges: Number(row.delivery_fee),
       total: Number(row.total),
-      paymentMethod:
-        row.payment_method === 'WhatsApp Order' ? 'WhatsApp Order' : 'Cash on Delivery',
-      status: String(row.status || 'PENDING').toUpperCase() as OrderStatus,
+      totalAmount: Number(row.total),
+      paymentMethod,
+      paymentStatus,
+      status,
+      orderStatus: status,
+      adminNote: row.admin_note ? String(row.admin_note) : '',
+      statusHistory,
       trackingNumber: row.tracking_number ? String(row.tracking_number) : undefined,
       courierName: row.courier_name ? String(row.courier_name) : undefined,
       estimatedDelivery: row.estimated_delivery ? String(row.estimated_delivery) : undefined,
       createdAt: String(row.created_at),
+      updatedAt: row.updated_at ? String(row.updated_at) : String(row.created_at),
     };
   }
 
@@ -1040,9 +1123,20 @@ export class SqliteStore implements StoreRepository {
   async createOrder(input: {
     customer: CheckoutDetails;
     items: RequestedOrderItem[];
-    paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+    paymentMethod: PaymentMethodType;
     couponCode?: string;
+    idempotencyKey?: string;
   }): Promise<OrderRecord> {
+    const cleanIdempotencyKey = input.idempotencyKey?.trim() || null;
+    if (cleanIdempotencyKey) {
+      const existingRow = this.db
+        .prepare('SELECT * FROM orders WHERE idempotency_key = ?')
+        .get(cleanIdempotencyKey) as Record<string, unknown> | undefined;
+      if (existingRow) {
+        return this.mapOrder(existingRow);
+      }
+    }
+
     const settings = await this.getSettings();
     if (!settings.storeAvailable) {
       throw new Error('Our boutique is temporarily paused for new orders.');
@@ -1051,8 +1145,16 @@ export class SqliteStore implements StoreRepository {
       throw new Error('At least one product is required to place an order.');
     }
 
+    const normalizedCustomer = normalizeCheckoutDetails(input.customer);
+    const primaryPhone = normalizedCustomer.primaryPhone || normalizedCustomer.phone;
+    const whatsappPhone = normalizedCustomer.whatsappPhone || primaryPhone;
+    const deliveryAddress = normalizedCustomer.deliveryAddress || normalizedCustomer.address;
+    const additionalInstructions =
+      normalizedCustomer.additionalInstructions || normalizedCustomer.notes || '';
+    const contactPreference = normalizedCustomer.contactPreference || 'WhatsApp';
+
     let orderNumber = '';
-    this.db.exec('BEGIN');
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       const resolvedItems: CartItem[] = [];
       let subtotal = 0;
@@ -1064,7 +1166,17 @@ export class SqliteStore implements StoreRepository {
         }
         const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
         const currentStock = Number(prod.stockQty ?? 0);
-        if (currentStock < qty || prod.inStock === false) {
+
+        const decInfo = this.db
+          .prepare(
+            `UPDATE products
+             SET stock_qty = stock_qty - ?,
+                 in_stock = CASE WHEN stock_qty - ? > 0 THEN 1 ELSE 0 END
+             WHERE id = ? AND published != 0 AND in_stock = 1 AND stock_qty >= ?`
+          )
+          .run(qty, qty, prod.id, qty);
+
+        if (Number(decInfo.changes) === 0) {
           throw new Error(`Insufficient stock for "${prod.name}". Only ${currentStock} left.`);
         }
 
@@ -1083,13 +1195,16 @@ export class SqliteStore implements StoreRepository {
           (reqItem.selectedSize && String(reqItem.selectedSize).trim()) ||
           prod.sizes?.[0] ||
           'One Size';
+        const lineTotal = unitPrice * qty;
 
-        subtotal += unitPrice * qty;
+        subtotal += lineTotal;
         resolvedItems.push({
           key: `${prod.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
           productId: prod.id,
           name: prod.name,
           price: unitPrice,
+          unitPrice,
+          lineTotal,
           selectedColor: resolvedColor,
           selectedColorHex: resolvedHex,
           selectedSize: resolvedSize,
@@ -1098,10 +1213,7 @@ export class SqliteStore implements StoreRepository {
           primaryImage: prod.primaryImage,
         });
 
-        const nextQty = currentStock - qty;
-        this.db
-          .prepare('UPDATE products SET stock_qty = ?, in_stock = ? WHERE id = ?')
-          .run(nextQty, nextQty > 0 ? 1 : 0, prod.id);
+        const nextQty = Math.max(0, currentStock - qty);
         this.db
           .prepare(`
             INSERT INTO inventory_transactions (id, product_id, product_name, change, previous_qty, new_qty, reason, created_at)
@@ -1136,31 +1248,37 @@ export class SqliteStore implements StoreRepository {
       }
 
       const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
-      const deliveryFee = resolveDeliveryFee(settings, subtotalAfterDiscount, input.customer.city);
+      const deliveryFee = resolveDeliveryFee(
+        settings,
+        subtotalAfterDiscount,
+        normalizedCustomer.city
+      );
       const total = subtotalAfterDiscount + deliveryFee;
 
-      orderNumber = `FK-${Math.floor(1000 + Math.random() * 9000)}`;
+      orderNumber = generateSecureOrderNumber();
       const exists = this.db
         .prepare('SELECT 1 FROM orders WHERE order_number = ?')
         .get(orderNumber);
       if (exists) {
-        orderNumber = `FK-${Date.now().toString().slice(-6)}`;
+        orderNumber = generateSecureOrderNumber();
       }
 
-      const normalizedEmail = input.customer.email.trim().toLowerCase();
       const nowIso = new Date().toISOString();
+      const paymentStatus: PaymentStatus =
+        input.paymentMethod === 'Bank Transfer' ? 'PENDING_VERIFICATION' : 'UNPAID';
       const existingCust = this.db
         .prepare('SELECT id FROM customers WHERE email = ?')
-        .get(normalizedEmail) as { id: string } | undefined;
+        .get(normalizedCustomer.email) as { id: string } | undefined;
       const customerId = existingCust ? existingCust.id : crypto.randomUUID();
 
       this.db
         .prepare(`
-          INSERT INTO customers (id, email, full_name, phone, city, address, orders_count, total_spent, last_order_at)
-          VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+          INSERT INTO customers (id, email, full_name, phone, whatsapp_phone, city, address, orders_count, total_spent, last_order_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
           ON CONFLICT(email) DO UPDATE SET
             full_name = excluded.full_name,
             phone = excluded.phone,
+            whatsapp_phone = excluded.whatsapp_phone,
             city = excluded.city,
             address = excluded.address,
             orders_count = customers.orders_count + 1,
@@ -1169,32 +1287,47 @@ export class SqliteStore implements StoreRepository {
         `)
         .run(
           customerId,
-          normalizedEmail,
-          input.customer.fullName.trim(),
-          input.customer.phone.trim(),
-          input.customer.city.trim(),
-          input.customer.address.trim(),
+          normalizedCustomer.email,
+          normalizedCustomer.fullName,
+          primaryPhone,
+          whatsappPhone,
+          normalizedCustomer.city,
+          deliveryAddress,
           total,
           nowIso
         );
 
+      const initialHistory: OrderStatusHistoryEntry[] = [
+        {
+          status: 'PENDING_CONFIRMATION',
+          note: 'Order received by FIZAH.KNITS',
+          updatedBy: 'customer',
+          updatedAt: nowIso,
+        },
+      ];
+
       this.db
         .prepare(`
           INSERT INTO orders (
-            order_number, customer_id, full_name, phone, email, city, address, notes,
+            order_number, customer_id, full_name, phone, primary_phone, whatsapp_phone,
+            contact_preference, contact_verification_status, email, city, address, notes,
             items_json, subtotal, discount_amount, coupon_code, delivery_fee, total,
-            payment_method, status, estimated_delivery, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+            payment_method, payment_status, status, admin_note, status_history_json,
+            idempotency_key, estimated_delivery, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNVERIFIED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_CONFIRMATION', '', ?, ?, ?, ?, ?)
         `)
         .run(
           orderNumber,
           customerId,
-          input.customer.fullName.trim(),
-          input.customer.phone.trim(),
-          normalizedEmail,
-          input.customer.city.trim(),
-          input.customer.address.trim(),
-          (input.customer.notes || '').trim(),
+          normalizedCustomer.fullName,
+          primaryPhone,
+          primaryPhone,
+          whatsappPhone,
+          contactPreference,
+          normalizedCustomer.email,
+          normalizedCustomer.city,
+          deliveryAddress,
+          additionalInstructions,
           JSON.stringify(resolvedItems),
           subtotal,
           discountAmount,
@@ -1202,7 +1335,11 @@ export class SqliteStore implements StoreRepository {
           deliveryFee,
           total,
           input.paymentMethod,
+          paymentStatus,
+          JSON.stringify(initialHistory),
+          cleanIdempotencyKey,
           settings.estimatedDeliveryText,
+          nowIso,
           nowIso
         );
 
@@ -1225,7 +1362,7 @@ export class SqliteStore implements StoreRepository {
   async getOrderByNumber(orderNumber: string): Promise<OrderRecord | null> {
     const row = this.db
       .prepare('SELECT * FROM orders WHERE order_number = ?')
-      .get(orderNumber) as Record<string, unknown> | undefined;
+      .get(orderNumber.trim().toUpperCase()) as Record<string, unknown> | undefined;
     return row ? this.mapOrder(row) : null;
   }
 
@@ -1233,16 +1370,25 @@ export class SqliteStore implements StoreRepository {
     orderNumber: string,
     patch: {
       status?: OrderStatus;
+      paymentStatus?: PaymentStatus;
+      adminNote?: string;
       trackingNumber?: string;
       courierName?: string;
       estimatedDelivery?: string;
     },
     adminEmail?: string
   ): Promise<OrderRecord | null> {
+    const cleanOrderNum = orderNumber.trim().toUpperCase();
     const row = this.db
       .prepare('SELECT * FROM orders WHERE order_number = ?')
-      .get(orderNumber) as Record<string, unknown> | undefined;
+      .get(cleanOrderNum) as Record<string, unknown> | undefined;
     if (!row) return null;
+
+    const nowIso = new Date().toISOString();
+    const prevStatus = String(row.status || 'PENDING_CONFIRMATION') as OrderStatus;
+    const history = JSON.parse(
+      String(row.status_history_json || '[]')
+    ) as OrderStatusHistoryEntry[];
 
     if (patch.status) {
       const stockRestored = Boolean(row.stock_restored);
@@ -1255,37 +1401,67 @@ export class SqliteStore implements StoreRepository {
           await this.adjustInventory({
             productId: item.productId,
             delta: item.quantity,
-            reason: `Order ${orderNumber} ${patch.status.toLowerCase()}`,
-            orderNumber,
+            reason: `Order ${cleanOrderNum} ${patch.status.toLowerCase()}`,
+            orderNumber: cleanOrderNum,
             adminEmail,
           });
         }
         this.db
           .prepare('UPDATE orders SET stock_restored = 1 WHERE order_number = ?')
-          .run(orderNumber);
+          .run(cleanOrderNum);
       }
       this.db
-        .prepare('UPDATE orders SET status = ? WHERE order_number = ?')
-        .run(patch.status, orderNumber);
+        .prepare('UPDATE orders SET status = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.status, nowIso, cleanOrderNum);
+
+      if (patch.status !== prevStatus || patch.adminNote) {
+        history.push({
+          status: patch.status,
+          note: patch.adminNote || `Status updated to ${patch.status}`,
+          updatedBy: adminEmail || 'admin',
+          updatedAt: nowIso,
+        });
+      }
+    } else if (patch.adminNote !== undefined && patch.adminNote.trim()) {
+      history.push({
+        status: prevStatus,
+        note: patch.adminNote.trim(),
+        updatedBy: adminEmail || 'admin',
+        updatedAt: nowIso,
+      });
     }
 
+    if (patch.paymentStatus) {
+      this.db
+        .prepare('UPDATE orders SET payment_status = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.paymentStatus, nowIso, cleanOrderNum);
+    }
+    if (patch.adminNote !== undefined) {
+      this.db
+        .prepare('UPDATE orders SET admin_note = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.adminNote, nowIso, cleanOrderNum);
+    }
     if (patch.trackingNumber !== undefined) {
       this.db
-        .prepare('UPDATE orders SET tracking_number = ? WHERE order_number = ?')
-        .run(patch.trackingNumber, orderNumber);
+        .prepare('UPDATE orders SET tracking_number = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.trackingNumber, nowIso, cleanOrderNum);
     }
     if (patch.courierName !== undefined) {
       this.db
-        .prepare('UPDATE orders SET courier_name = ? WHERE order_number = ?')
-        .run(patch.courierName, orderNumber);
+        .prepare('UPDATE orders SET courier_name = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.courierName, nowIso, cleanOrderNum);
     }
     if (patch.estimatedDelivery !== undefined) {
       this.db
-        .prepare('UPDATE orders SET estimated_delivery = ? WHERE order_number = ?')
-        .run(patch.estimatedDelivery, orderNumber);
+        .prepare('UPDATE orders SET estimated_delivery = ?, updated_at = ? WHERE order_number = ?')
+        .run(patch.estimatedDelivery, nowIso, cleanOrderNum);
     }
 
-    return this.getOrderByNumber(orderNumber);
+    this.db
+      .prepare('UPDATE orders SET status_history_json = ? WHERE order_number = ?')
+      .run(JSON.stringify(history), cleanOrderNum);
+
+    return this.getOrderByNumber(cleanOrderNum);
   }
 
   async listCustomers(): Promise<CustomerRecord[]> {
@@ -1297,6 +1473,7 @@ export class SqliteStore implements StoreRepository {
       email: String(r.email),
       fullName: String(r.full_name),
       phone: String(r.phone),
+      whatsappPhone: r.whatsapp_phone ? String(r.whatsapp_phone) : String(r.phone),
       city: String(r.city),
       address: String(r.address),
       ordersCount: Number(r.orders_count || 0),

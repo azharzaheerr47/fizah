@@ -33,6 +33,7 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopPage } from './pages/ShopPage';
 
 const CART_STORAGE_KEY = 'fizah_knits_cart_v1';
+const BUY_NOW_STORAGE_KEY = 'fizah_knits_buy_now_v1';
 const WISHLIST_STORAGE_KEY = 'fizah_knits_wishlist_v1';
 
 const VALID_ADMIN_SECTIONS: AdminSection[] = [
@@ -60,6 +61,17 @@ function loadStoredCart(): CartItem[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function loadStoredBuyNow(): CartItem | null {
+  try {
+    const raw = window.sessionStorage.getItem(BUY_NOW_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CartItem;
+    return parsed && typeof parsed.productId === 'string' ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -132,6 +144,7 @@ export default function App() {
   const [settings, setSettings] = useState<WebsiteSettingsRecord | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(loadStoredCart);
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(loadStoredBuyNow);
   const [wishlistIds, setWishlistIds] = useState<string[]>(loadStoredWishlist);
 
   const [adminUser, setAdminUser] = useState<AdminUserProfile | null>(null);
@@ -237,6 +250,18 @@ export default function App() {
 
   useEffect(() => {
     try {
+      if (buyNowItem) {
+        window.sessionStorage.setItem(BUY_NOW_STORAGE_KEY, JSON.stringify(buyNowItem));
+      } else {
+        window.sessionStorage.removeItem(BUY_NOW_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [buyNowItem]);
+
+  useEffect(() => {
+    try {
       window.localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
     } catch {
       // Ignore storage quota errors
@@ -286,9 +311,8 @@ export default function App() {
     size: string,
     quantity = 1
   ) => {
-    setCart((prev) =>
-      addOrIncrementCartItem(prev, product, colorName, size, quantity)
-    );
+    const [isolated] = addOrIncrementCartItem([], product, colorName, size, quantity);
+    setBuyNowItem(isolated || null);
     setCartDrawerOpen(false);
     navigate({ page: 'checkout' });
   };
@@ -374,9 +398,18 @@ export default function App() {
 
         {route.page === 'checkout' && (
           <CheckoutPage
-            items={cart}
+            items={buyNowItem ? [buyNowItem] : cart}
+            isBuyNow={Boolean(buyNowItem)}
+            bagItemCount={cart.length}
             settings={settings}
-            onClearCart={() => setCart([])}
+            onClearCart={() => {
+              if (buyNowItem) {
+                setBuyNowItem(null);
+              } else {
+                setCart([]);
+              }
+            }}
+            onSwitchToCart={() => setBuyNowItem(null)}
             onOrderPlaced={refreshStorefront}
             onNavigate={navigate}
           />
@@ -409,6 +442,11 @@ export default function App() {
         onClose={() => setCartDrawerOpen(false)}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
+        onProceedToCheckout={() => {
+          setBuyNowItem(null);
+          setCartDrawerOpen(false);
+          navigate({ page: 'checkout' });
+        }}
         onNavigate={navigate}
       />
 

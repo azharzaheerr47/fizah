@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Calendar, TrendingUp } from 'lucide-react';
 import type { AdminSection, AnalyticsOverview } from '../../types/shop';
-import { formatPKR } from '../../utils/shopLogic';
+import { formatOrderStatusLabel, formatPKR } from '../../utils/shopLogic';
 import { adminFetch } from './adminApi';
 
 interface AdminAnalyticsViewProps {
@@ -242,7 +242,9 @@ export function AdminAnalyticsView({
               const pct = Math.round((st.count / totalOrdersDist) * 100);
               return (
                 <div key={st.status} className="flex items-center gap-3 text-xs">
-                  <span className="w-24 font-medium text-[#30262B]">{st.status}</span>
+                  <span className="w-36 truncate font-medium text-[#30262B]">
+                    {formatOrderStatusLabel(st.status)}
+                  </span>
                   <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F5E6EA]">
                     <div
                       className="h-full rounded-full bg-[#C58F9D]"
@@ -350,7 +352,9 @@ export function AdminAnalyticsView({
                     <p className="font-semibold text-[#30262B]">
                       {ord.orderNumber} · {ord.customer.fullName}
                     </p>
-                    <p className="text-[#5C4A54]">{ord.customer.city} · {ord.status}</p>
+                    <p className="text-[#5C4A54]">
+                      {ord.customer.city} · {formatOrderStatusLabel(ord.status)}
+                    </p>
                   </div>
                   <span className="font-semibold tabular-nums text-[#30262B]">
                     {formatPKR(ord.total)}

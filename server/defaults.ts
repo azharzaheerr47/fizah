@@ -71,6 +71,13 @@ export function buildDefaultWebsiteSettings(): WebsiteSettingsRecord {
       'Each crochet design is handmade to order. Minor artisanal variations make every stitch one of a kind.',
     refundPolicy:
       'Eligible unused items may be exchanged or refunded within 7 days of delivery. Custom colorways are lovingly tailored to order.',
+    bankTransferEnabled: false,
+    bankName: '',
+    bankAccountTitle: '',
+    bankAccountNumber: '',
+    bankIban: '',
+    bankInstructions:
+      'Please transfer the order total and share your payment reference with our team on WhatsApp or email along with your Order ID.',
     homepageContent: {
       heroEyebrow: `${STORE_CONFIG.brandName} · ${STORE_CONFIG.tagline}`,
       heroHeading: 'Little Stitches, Big Warmth.',

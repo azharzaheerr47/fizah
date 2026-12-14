@@ -9,7 +9,7 @@ import type {
   ReviewRecord,
   ReviewStatus,
 } from '../../types/shop';
-import { formatPKR } from '../../utils/shopLogic';
+import { formatOrderStatusLabel, formatPKR } from '../../utils/shopLogic';
 import { adminFetch } from './adminApi';
 
 interface AdminMerchandisingViewProps {
@@ -130,10 +130,16 @@ export function AdminMerchandisingView({
     const filtered = customers.filter((c) => {
       const q = search.trim().toLowerCase();
       if (!q) return true;
+      const qDigits = q.replace(/[^\d]/g, '').replace(/^(?:0092|92|0)/, '');
+      const phoneDigits = c.phone.replace(/[^\d]/g, '').replace(/^(?:0092|92|0)/, '');
+      const waDigits = (c.whatsappPhone || '').replace(/[^\d]/g, '').replace(/^(?:0092|92|0)/, '');
       return (
         c.fullName.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
-        c.city.toLowerCase().includes(q)
+        c.phone.toLowerCase().includes(q) ||
+        (c.whatsappPhone || '').toLowerCase().includes(q) ||
+        c.city.toLowerCase().includes(q) ||
+        (qDigits.length >= 4 && (phoneDigits.includes(qDigits) || waDigits.includes(qDigits)))
       );
     });
     return (
@@ -181,7 +187,10 @@ export function AdminMerchandisingView({
                       <p className="text-xs text-[#5C4A54]">{c.email}</p>
                     </td>
                     <td className="px-5 py-3 text-xs text-[#5C4A54]">
-                      {c.phone} · {c.city}
+                      <p>{c.phone} · {c.city}</p>
+                      {c.whatsappPhone && c.whatsappPhone !== c.phone && (
+                        <p className="text-[11px] text-[#76546A]">WA: {c.whatsappPhone}</p>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-xs tabular-nums">{c.ordersCount}</td>
                     <td className="px-5 py-3 font-semibold tabular-nums text-[#30262B]">
@@ -226,7 +235,7 @@ export function AdminMerchandisingView({
                 {customerOrdersModal.orders.map((ord) => (
                   <li key={ord.orderNumber} className="rounded-xl border border-[#EBDCE1] bg-white p-3.5">
                     <div className="flex justify-between font-semibold text-[#30262B]">
-                      <span>{ord.orderNumber} · {ord.status}</span>
+                      <span>{ord.orderNumber} · {formatOrderStatusLabel(ord.status)}</span>
                       <span className="tabular-nums">{formatPKR(ord.total)}</span>
                     </div>
                     <p className="mt-1 text-[#5C4A54]">

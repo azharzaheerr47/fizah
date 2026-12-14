@@ -8,6 +8,8 @@ import type {
   CategoryRecord,
   CheckoutDetails,
   CollectionRecord,
+  ContactPreference,
+  ContactVerificationStatus,
   CouponRecord,
   CustomOrderRecord,
   CustomOrderStatus,
@@ -18,11 +20,15 @@ import type {
   MediaAssetRecord,
   OrderRecord,
   OrderStatus,
+  OrderStatusHistoryEntry,
+  PaymentMethodType,
+  PaymentStatus,
   Product,
   ReviewRecord,
   ReviewStatus,
   WebsiteSettingsRecord,
 } from '../../src/types/shop.ts';
+import { normalizeCheckoutDetails } from '../../src/utils/shopLogic.ts';
 import {
   buildDefaultCategories,
   buildDefaultCollections,
@@ -49,6 +55,7 @@ import {
 import {
   buildAnalyticsOverview,
   calculateCouponDiscount,
+  generateSecureOrderNumber,
   resolveDeliveryFee,
   type AdminRecordInternal,
   type RequestedOrderItem,
@@ -122,31 +129,116 @@ function mapProductDoc(doc: Record<string, unknown>): Product {
 
 function mapOrderDoc(doc: Record<string, unknown>): OrderRecord {
   const c = (doc.customer || {}) as Record<string, unknown>;
+  const primaryPhone = String(doc.primaryPhone || c.primaryPhone || c.phone || '');
+  const whatsappPhone = String(doc.whatsappPhone || c.whatsappPhone || primaryPhone);
+  const contactPreference = (String(
+    doc.contactPreference || c.contactPreference || 'WhatsApp'
+  ) as ContactPreference);
+  const deliveryAddress = String(doc.deliveryAddress || c.deliveryAddress || c.address || '');
+  const additionalInstructions = String(
+    doc.additionalInstructions ?? c.additionalInstructions ?? c.notes ?? ''
+  );
+  const fullName = String(doc.customerName || c.fullName || '');
+  const email = String(doc.email || c.email || '');
+  const city = String(doc.city || c.city || '');
+  const status = String(doc.status || 'PENDING_CONFIRMATION') as OrderStatus;
+  const paymentMethod: PaymentMethodType =
+    doc.paymentMethod === 'Bank Transfer'
+      ? 'Bank Transfer'
+      : doc.paymentMethod === 'WhatsApp Order'
+      ? 'WhatsApp Order'
+      : 'Cash on Delivery';
+  const paymentStatus: PaymentStatus = (String(
+    doc.paymentStatus || (paymentMethod === 'Bank Transfer' ? 'PENDING_VERIFICATION' : 'UNPAID')
+  ) as PaymentStatus);
+
+  const rawItems = Array.isArray(doc.items) ? (doc.items as Record<string, unknown>[]) : [];
+  const items: CartItem[] = rawItems.map((it) => {
+    const unitPrice = Number(it.unitPrice ?? it.price ?? 0);
+    const qty = Number(it.quantity ?? 1);
+    return {
+      key: String(it.key || ''),
+      productId: String(it.productId || ''),
+      name: String(it.productName || it.name || ''),
+      price: unitPrice,
+      unitPrice,
+      lineTotal: Number(it.lineTotal ?? unitPrice * qty),
+      selectedColor: String(it.selectedColor || ''),
+      selectedColorHex: String(it.selectedColorHex || '#FFF9F3'),
+      selectedSize: String(it.selectedSize || 'One Size'),
+      quantity: qty,
+      motif: String(it.motif || 'daisy-tote') as CartItem['motif'],
+      primaryImage: it.primaryImage
+        ? String(it.primaryImage)
+        : it.productImage
+        ? String(it.productImage)
+        : undefined,
+    };
+  });
+
+  const statusHistory: OrderStatusHistoryEntry[] = Array.isArray(doc.statusHistory)
+    ? (doc.statusHistory as Record<string, unknown>[]).map((h) => ({
+        status: String(h.status || status) as OrderStatus,
+        note: h.note ? String(h.note) : undefined,
+        updatedBy: h.updatedBy ? String(h.updatedBy) : undefined,
+        updatedAt: String(h.updatedAt || new Date().toISOString()),
+      }))
+    : [];
+
   return {
     orderNumber: String(doc.orderNumber),
+    orderId: String(doc.orderNumber),
     customer: {
-      fullName: String(c.fullName || ''),
-      phone: String(c.phone || ''),
-      email: String(c.email || ''),
-      city: String(c.city || ''),
-      address: String(c.address || ''),
-      notes: String(c.notes || ''),
+      fullName,
+      phone: primaryPhone,
+      primaryPhone,
+      whatsappPhone,
+      sameAsPrimaryForWhatsapp:
+        typeof c.sameAsPrimaryForWhatsapp === 'boolean'
+          ? c.sameAsPrimaryForWhatsapp
+          : whatsappPhone === primaryPhone,
+      contactPreference,
+      email,
+      city,
+      address: deliveryAddress,
+      deliveryAddress,
+      notes: additionalInstructions,
+      additionalInstructions,
     },
-    items: Array.isArray(doc.items) ? (doc.items as CartItem[]) : [],
+    customerName: fullName,
+    email,
+    primaryPhone,
+    whatsappPhone,
+    contactPreference,
+    contactVerificationStatus: (String(
+      doc.contactVerificationStatus || 'UNVERIFIED'
+    ) as ContactVerificationStatus),
+    city,
+    deliveryAddress,
+    additionalInstructions,
+    items,
     subtotal: Number(doc.subtotal || 0),
     discountAmount: Number(doc.discountAmount || 0),
     couponCode: doc.couponCode ? String(doc.couponCode) : undefined,
     deliveryFee: Number(doc.deliveryFee || 0),
+    deliveryCharges: Number(doc.deliveryFee || 0),
     total: Number(doc.total || 0),
-    paymentMethod:
-      doc.paymentMethod === 'WhatsApp Order' ? 'WhatsApp Order' : 'Cash on Delivery',
-    status: (String(doc.status || 'PENDING') as OrderStatus),
+    totalAmount: Number(doc.total || 0),
+    paymentMethod,
+    paymentStatus,
+    status,
+    orderStatus: status,
+    adminNote: doc.adminNote ? String(doc.adminNote) : '',
+    statusHistory,
     trackingNumber: doc.trackingNumber ? String(doc.trackingNumber) : undefined,
     courierName: doc.courierName ? String(doc.courierName) : undefined,
     estimatedDelivery: doc.estimatedDelivery ? String(doc.estimatedDelivery) : undefined,
     createdAt: doc.createdAt
       ? new Date(String(doc.createdAt)).toISOString()
       : new Date().toISOString(),
+    updatedAt: doc.updatedAt
+      ? new Date(String(doc.updatedAt)).toISOString()
+      : undefined,
   };
 }
 
@@ -690,9 +782,20 @@ export class MongoStore implements StoreRepository {
   async createOrder(input: {
     customer: CheckoutDetails;
     items: RequestedOrderItem[];
-    paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+    paymentMethod: PaymentMethodType;
     couponCode?: string;
+    idempotencyKey?: string;
   }): Promise<OrderRecord> {
+    const cleanIdempotencyKey = input.idempotencyKey?.trim() || undefined;
+    if (cleanIdempotencyKey) {
+      const existingOrder = await OrderModel.findOne({
+        idempotencyKey: cleanIdempotencyKey,
+      }).lean();
+      if (existingOrder) {
+        return mapOrderDoc(existingOrder as unknown as Record<string, unknown>);
+      }
+    }
+
     const settings = await this.getSettings();
     if (!settings.storeAvailable) {
       throw new Error('Our boutique is temporarily paused for new orders. Please check back shortly.');
@@ -701,174 +804,271 @@ export class MongoStore implements StoreRepository {
       throw new Error('At least one product is required to place an order.');
     }
 
+    const normalizedCustomer = normalizeCheckoutDetails(input.customer);
+    const primaryPhone = normalizedCustomer.primaryPhone || normalizedCustomer.phone;
+    const whatsappPhone = normalizedCustomer.whatsappPhone || primaryPhone;
+    const deliveryAddress = normalizedCustomer.deliveryAddress || normalizedCustomer.address;
+    const additionalInstructions =
+      normalizedCustomer.additionalInstructions || normalizedCustomer.notes || '';
+    const contactPreference = normalizedCustomer.contactPreference || 'WhatsApp';
+
     const session = await mongoose.startSession();
     let createdOrderDoc: Record<string, unknown> | null = null;
 
     const executeOrder = async (useSession: mongoose.ClientSession | null) => {
       const resolvedItems: CartItem[] = [];
+      const decremented: { productId: string; qty: number }[] = [];
       let subtotal = 0;
 
-      for (const reqItem of input.items) {
-        const prodQuery = ProductModel.findOne({ id: String(reqItem.productId || '') });
-        if (useSession) prodQuery.session(useSession);
-        const prod = await prodQuery;
-        if (!prod || prod.published === false) {
-          throw new Error(`Product unavailable: ${String(reqItem.productId || '')}`);
+      try {
+        for (const reqItem of input.items) {
+          const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
+          const productId = String(reqItem.productId || '').trim();
+          const currentProd = await ProductModel.findOne({ id: productId }).session(useSession).lean();
+          if (!currentProd || (currentProd as Record<string, unknown>).published === false) {
+            throw new Error(`Product unavailable: ${productId}`);
+          }
+
+          // Atomic conditional decrement to guarantee stock never drops below zero
+          const prevProdDoc = await ProductModel.findOneAndUpdate(
+            {
+              id: productId,
+              published: { $ne: false },
+              inStock: true,
+              stockQty: { $gte: qty },
+            },
+            { $inc: { stockQty: -qty } },
+            { new: false, ...(useSession ? { session: useSession } : {}) }
+          );
+
+          if (!prevProdDoc) {
+            const latestStock = Number((currentProd as Record<string, unknown>).stockQty ?? 0);
+            throw new Error(
+              `Insufficient stock for "${String((currentProd as Record<string, unknown>).name)}". Only ${latestStock} remaining.`
+            );
+          }
+
+          decremented.push({ productId, qty });
+          const currentStock = Number(prevProdDoc.stockQty ?? 0);
+          const nextQty = Math.max(0, currentStock - qty);
+          if (nextQty <= 0) {
+            await ProductModel.updateOne(
+              { id: productId, stockQty: { $lte: 0 } },
+              { $set: { inStock: false, stockQty: 0 } },
+              useSession ? { session: useSession } : undefined
+            );
+          }
+
+          const unitPrice =
+            typeof prevProdDoc.discountPrice === 'number' &&
+            prevProdDoc.discountPrice > 0 &&
+            prevProdDoc.discountPrice < prevProdDoc.price
+              ? prevProdDoc.discountPrice
+              : prevProdDoc.price;
+
+          const colorObj =
+            (prevProdDoc.colors as { name: string; hex: string }[]).find(
+              (c) => c.name === reqItem.selectedColor
+            ) || (prevProdDoc.colors as { name: string; hex: string }[])[0];
+
+          const resolvedColor = colorObj ? colorObj.name : 'Warm Cream';
+          const resolvedHex = colorObj ? colorObj.hex : '#FFF9F3';
+          const resolvedSize =
+            (reqItem.selectedSize && String(reqItem.selectedSize).trim()) ||
+            prevProdDoc.sizes?.[0] ||
+            'One Size';
+          const lineTotal = unitPrice * qty;
+
+          subtotal += lineTotal;
+          resolvedItems.push({
+            key: `${prevProdDoc.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
+            productId: prevProdDoc.id,
+            name: prevProdDoc.name,
+            price: unitPrice,
+            unitPrice,
+            lineTotal,
+            selectedColor: resolvedColor,
+            selectedColorHex: resolvedHex,
+            selectedSize: resolvedSize,
+            quantity: qty,
+            motif: prevProdDoc.motif as CartItem['motif'],
+            primaryImage: prevProdDoc.primaryImage || undefined,
+          });
+
+          await InventoryTransactionModel.create(
+            [
+              {
+                productId: prevProdDoc.id,
+                productName: prevProdDoc.name,
+                change: -qty,
+                previousQty: currentStock,
+                newQty: nextQty,
+                reason: 'Customer order placed',
+              },
+            ],
+            useSession ? { session: useSession } : undefined
+          );
         }
-        const qty = Math.max(1, Math.min(50, Math.floor(Number(reqItem.quantity) || 0)));
-        const currentStock = Number(prod.stockQty ?? 0);
-        if (currentStock < qty || prod.inStock === false) {
-          throw new Error(`Insufficient stock for "${prod.name}". Only ${currentStock} remaining.`);
+
+        let discountAmount = 0;
+        let appliedCouponCode: string | undefined;
+        if (input.couponCode && input.couponCode.trim()) {
+          const couponCheck = await this.validateCoupon(input.couponCode.trim(), subtotal);
+          if (!couponCheck.valid) {
+            throw new Error(couponCheck.reason || 'Invalid coupon code.');
+          }
+          discountAmount = couponCheck.discountAmount;
+          appliedCouponCode = couponCheck.coupon?.code;
+          if (appliedCouponCode) {
+            await CouponModel.updateOne(
+              { code: appliedCouponCode },
+              { $inc: { usedCount: 1 } },
+              useSession ? { session: useSession } : undefined
+            );
+          }
         }
 
-        const unitPrice =
-          typeof prod.discountPrice === 'number' &&
-          prod.discountPrice > 0 &&
-          prod.discountPrice < prod.price
-            ? prod.discountPrice
-            : prod.price;
+        const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+        const deliveryFee = resolveDeliveryFee(
+          settings,
+          subtotalAfterDiscount,
+          normalizedCustomer.city
+        );
+        const total = subtotalAfterDiscount + deliveryFee;
 
-        const colorObj =
-          (prod.colors as { name: string; hex: string }[]).find(
-            (c) => c.name === reqItem.selectedColor
-          ) || (prod.colors as { name: string; hex: string }[])[0];
+        let orderNumber = generateSecureOrderNumber();
+        const clash = await OrderModel.findOne({ orderNumber }).session(useSession).lean();
+        if (clash) {
+          orderNumber = generateSecureOrderNumber();
+        }
 
-        const resolvedColor = colorObj ? colorObj.name : 'Warm Cream';
-        const resolvedHex = colorObj ? colorObj.hex : '#FFF9F3';
-        const resolvedSize =
-          (reqItem.selectedSize && String(reqItem.selectedSize).trim()) ||
-          prod.sizes?.[0] ||
-          'One Size';
+        const nowIso = new Date().toISOString();
+        const paymentStatus: PaymentStatus =
+          input.paymentMethod === 'Bank Transfer' ? 'PENDING_VERIFICATION' : 'UNPAID';
 
-        subtotal += unitPrice * qty;
-        resolvedItems.push({
-          key: `${prod.id}__${resolvedColor.toLowerCase()}__${resolvedSize.toLowerCase()}`,
-          productId: prod.id,
-          name: prod.name,
-          price: unitPrice,
-          selectedColor: resolvedColor,
-          selectedColorHex: resolvedHex,
-          selectedSize: resolvedSize,
-          quantity: qty,
-          motif: prod.motif as CartItem['motif'],
-          primaryImage: prod.primaryImage || undefined,
-        });
+        const customerDoc = await CustomerModel.findOneAndUpdate(
+          { email: normalizedCustomer.email },
+          {
+            $set: {
+              email: normalizedCustomer.email,
+              fullName: normalizedCustomer.fullName,
+              phone: primaryPhone,
+              whatsappPhone,
+              city: normalizedCustomer.city,
+              address: deliveryAddress,
+              lastOrderAt: new Date(),
+            },
+            $inc: { ordersCount: 1, totalSpent: total },
+          },
+          {
+            upsert: true,
+            new: true,
+            ...(useSession ? { session: useSession } : {}),
+          }
+        );
 
-        const nextQty = currentStock - qty;
-        prod.stockQty = nextQty;
-        prod.inStock = nextQty > 0;
-        await prod.save(useSession ? { session: useSession } : undefined);
-
-        await InventoryTransactionModel.create(
+        const [orderDoc] = await OrderModel.create(
           [
             {
-              productId: prod.id,
-              productName: prod.name,
-              change: -qty,
-              previousQty: currentStock,
-              newQty: nextQty,
-              reason: 'Customer order placed',
+              orderNumber,
+              customerId: String(customerDoc._id),
+              customerName: normalizedCustomer.fullName,
+              email: normalizedCustomer.email,
+              primaryPhone,
+              whatsappPhone,
+              contactPreference,
+              contactVerificationStatus: 'UNVERIFIED',
+              city: normalizedCustomer.city,
+              deliveryAddress,
+              additionalInstructions,
+              customer: {
+                fullName: normalizedCustomer.fullName,
+                phone: primaryPhone,
+                primaryPhone,
+                whatsappPhone,
+                sameAsPrimaryForWhatsapp:
+                  normalizedCustomer.sameAsPrimaryForWhatsapp !== false,
+                contactPreference,
+                email: normalizedCustomer.email,
+                city: normalizedCustomer.city,
+                address: deliveryAddress,
+                deliveryAddress,
+                notes: additionalInstructions,
+                additionalInstructions,
+              },
+              items: resolvedItems.map((it) => ({
+                ...it,
+                productName: it.name,
+                productImage: it.primaryImage,
+                unitPrice: it.unitPrice ?? it.price,
+                lineTotal: it.lineTotal ?? it.price * it.quantity,
+              })),
+              subtotal,
+              discountAmount,
+              couponCode: appliedCouponCode,
+              deliveryFee,
+              total,
+              paymentMethod: input.paymentMethod,
+              paymentStatus,
+              status: 'PENDING_CONFIRMATION',
+              adminNote: '',
+              statusHistory: [
+                {
+                  status: 'PENDING_CONFIRMATION',
+                  note: 'Order received by FIZAH.KNITS',
+                  updatedBy: 'customer',
+                  updatedAt: nowIso,
+                },
+              ],
+              ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+              estimatedDelivery: settings.estimatedDeliveryText,
             },
           ],
           useSession ? { session: useSession } : undefined
         );
-      }
 
-      let discountAmount = 0;
-      let appliedCouponCode: string | undefined;
-      if (input.couponCode && input.couponCode.trim()) {
-        const couponCheck = await this.validateCoupon(input.couponCode.trim(), subtotal);
-        if (!couponCheck.valid) {
-          throw new Error(couponCheck.reason || 'Invalid coupon code.');
-        }
-        discountAmount = couponCheck.discountAmount;
-        appliedCouponCode = couponCheck.coupon?.code;
-        if (appliedCouponCode) {
-          await CouponModel.updateOne(
-            { code: appliedCouponCode },
-            { $inc: { usedCount: 1 } },
-            useSession ? { session: useSession } : undefined
-          );
-        }
-      }
-
-      const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
-      const deliveryFee = resolveDeliveryFee(settings, subtotalAfterDiscount, input.customer.city);
-      const total = subtotalAfterDiscount + deliveryFee;
-
-      const orderNumber = `FK-${Math.floor(1000 + Math.random() * 9000)}${Date.now()
-        .toString()
-        .slice(-2)}`;
-
-      const normalizedEmail = input.customer.email.trim().toLowerCase();
-      const customerDoc = await CustomerModel.findOneAndUpdate(
-        { email: normalizedEmail },
-        {
-          $set: {
-            email: normalizedEmail,
-            fullName: input.customer.fullName.trim(),
-            phone: input.customer.phone.trim(),
-            city: input.customer.city.trim(),
-            address: input.customer.address.trim(),
-            lastOrderAt: new Date(),
-          },
-          $inc: { ordersCount: 1, totalSpent: total },
-        },
-        {
-          upsert: true,
-          new: true,
-          ...(useSession ? { session: useSession } : {}),
-        }
-      );
-
-      const [orderDoc] = await OrderModel.create(
-        [
-          {
+        await OrderItemModel.insertMany(
+          resolvedItems.map((it) => ({
             orderNumber,
-            customerId: String(customerDoc._id),
-            customer: {
-              fullName: input.customer.fullName.trim(),
-              phone: input.customer.phone.trim(),
-              email: normalizedEmail,
-              city: input.customer.city.trim(),
-              address: input.customer.address.trim(),
-              notes: (input.customer.notes || '').trim(),
-            },
-            items: resolvedItems,
-            subtotal,
-            discountAmount,
-            couponCode: appliedCouponCode,
-            deliveryFee,
-            total,
-            paymentMethod: input.paymentMethod,
-            status: 'PENDING',
-            estimatedDelivery: settings.estimatedDeliveryText,
-          },
-        ],
-        useSession ? { session: useSession } : undefined
-      );
+            productId: it.productId,
+            name: it.name,
+            price: it.price,
+            selectedColor: it.selectedColor,
+            selectedSize: it.selectedSize,
+            quantity: it.quantity,
+          })),
+          useSession ? { session: useSession } : {}
+        );
 
-      await OrderItemModel.insertMany(
-        resolvedItems.map((it) => ({
-          orderNumber,
-          productId: it.productId,
-          name: it.name,
-          price: it.price,
-          selectedColor: it.selectedColor,
-          selectedSize: it.selectedSize,
-          quantity: it.quantity,
-        })),
-        useSession ? { session: useSession } : {}
-      );
-
-      createdOrderDoc = orderDoc.toObject() as unknown as Record<string, unknown>;
+        createdOrderDoc = orderDoc.toObject() as unknown as Record<string, unknown>;
+      } catch (err) {
+        if (!useSession && decremented.length > 0) {
+          for (const d of decremented) {
+            await ProductModel.updateOne(
+              { id: d.productId },
+              { $inc: { stockQty: d.qty }, $set: { inStock: true } }
+            ).catch(() => undefined);
+          }
+        }
+        throw err;
+      }
     };
 
     try {
       await session.withTransaction(async () => {
         await executeOrder(session);
       });
-    } catch (txErr) {
+    } catch (txErr: unknown) {
+      const errCode = (txErr as { code?: number })?.code;
+      if (errCode === 11000 && cleanIdempotencyKey) {
+        const existingOrder = await OrderModel.findOne({
+          idempotencyKey: cleanIdempotencyKey,
+        }).lean();
+        if (existingOrder) {
+          await session.endSession();
+          return mapOrderDoc(existingOrder as unknown as Record<string, unknown>);
+        }
+      }
       const msg = txErr instanceof Error ? txErr.message : '';
       // Standalone MongoDB deployments do not support replica-set transactions
       if (msg.includes('Transaction numbers are only allowed') || msg.includes('replica set')) {
@@ -889,7 +1089,7 @@ export class MongoStore implements StoreRepository {
   }
 
   async getOrderByNumber(orderNumber: string): Promise<OrderRecord | null> {
-    const doc = await OrderModel.findOne({ orderNumber }).lean();
+    const doc = await OrderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() }).lean();
     return doc ? mapOrderDoc(doc as unknown as Record<string, unknown>) : null;
   }
 
@@ -897,14 +1097,19 @@ export class MongoStore implements StoreRepository {
     orderNumber: string,
     patch: {
       status?: OrderStatus;
+      paymentStatus?: PaymentStatus;
+      adminNote?: string;
       trackingNumber?: string;
       courierName?: string;
       estimatedDelivery?: string;
     },
     adminEmail?: string
   ): Promise<OrderRecord | null> {
-    const order = await OrderModel.findOne({ orderNumber });
+    const order = await OrderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() });
     if (!order) return null;
+
+    const nowIso = new Date().toISOString();
+    const prevStatus = String(order.status || 'PENDING_CONFIRMATION') as OrderStatus;
 
     if (patch.status) {
       const cancellingOrRefunding =
@@ -926,9 +1131,31 @@ export class MongoStore implements StoreRepository {
       order.status = patch.status;
     }
 
+    if (patch.paymentStatus) order.paymentStatus = patch.paymentStatus;
+    if (patch.adminNote !== undefined) order.adminNote = patch.adminNote;
     if (patch.trackingNumber !== undefined) order.trackingNumber = patch.trackingNumber;
     if (patch.courierName !== undefined) order.courierName = patch.courierName;
     if (patch.estimatedDelivery !== undefined) order.estimatedDelivery = patch.estimatedDelivery;
+
+    if (patch.status && (patch.status !== prevStatus || patch.adminNote)) {
+      const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+      history.push({
+        status: patch.status,
+        note: patch.adminNote || `Status updated to ${patch.status}`,
+        updatedBy: adminEmail || 'admin',
+        updatedAt: nowIso,
+      });
+      order.statusHistory = history;
+    } else if (patch.adminNote !== undefined && !patch.status && patch.adminNote.trim()) {
+      const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+      history.push({
+        status: prevStatus,
+        note: patch.adminNote.trim(),
+        updatedBy: adminEmail || 'admin',
+        updatedAt: nowIso,
+      });
+      order.statusHistory = history;
+    }
 
     await order.save();
     return mapOrderDoc(order.toObject() as unknown as Record<string, unknown>);
@@ -941,6 +1168,7 @@ export class MongoStore implements StoreRepository {
       email: String(d.email),
       fullName: String(d.fullName),
       phone: String(d.phone),
+      whatsappPhone: d.whatsappPhone ? String(d.whatsappPhone) : String(d.phone),
       city: String(d.city),
       address: String(d.address),
       ordersCount: Number(d.ordersCount || 0),

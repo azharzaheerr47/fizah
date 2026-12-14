@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type {
   AdminActivityLogRecord,
   AdminUserProfile,
@@ -16,6 +17,8 @@ import type {
   MediaAssetRecord,
   OrderRecord,
   OrderStatus,
+  PaymentMethodType,
+  PaymentStatus,
   Product,
   ReviewRecord,
   ReviewStatus,
@@ -126,8 +129,9 @@ export interface StoreRepository {
   createOrder(input: {
     customer: CheckoutDetails;
     items: RequestedOrderItem[];
-    paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+    paymentMethod: PaymentMethodType;
     couponCode?: string;
+    idempotencyKey?: string;
   }): Promise<OrderRecord>;
   listOrders(): Promise<OrderRecord[]>;
   getOrderByNumber(orderNumber: string): Promise<OrderRecord | null>;
@@ -135,6 +139,8 @@ export interface StoreRepository {
     orderNumber: string,
     patch: {
       status?: OrderStatus;
+      paymentStatus?: PaymentStatus;
+      adminNote?: string;
       trackingNumber?: string;
       courierName?: string;
       estimatedDelivery?: string;
@@ -268,6 +274,11 @@ export function resolveDeliveryFee(
   return matched ? matched.fee : settings.standardDeliveryFee;
 }
 
+export function generateSecureOrderNumber(): string {
+  const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `FK-${randomHex}`;
+}
+
 export function buildAnalyticsOverview(params: {
   products: Product[];
   orders: OrderRecord[];
@@ -290,7 +301,11 @@ export function buildAnalyticsOverview(params: {
   const totalRevenue = activeRevenueOrders.reduce((sum, o) => sum + o.total, 0);
   const totalOrders = filteredOrders.length;
   const pendingOrders = filteredOrders.filter(
-    (o) => o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PROCESSING'
+    (o) =>
+      o.status === 'PENDING_CONFIRMATION' ||
+      o.status === 'PENDING' ||
+      o.status === 'CONFIRMED' ||
+      o.status === 'PROCESSING'
   ).length;
   const completedOrders = filteredOrders.filter((o) => o.status === 'DELIVERED').length;
   const cancelledOrders = filteredOrders.filter(
@@ -372,7 +387,7 @@ export function buildAnalyticsOverview(params: {
     .slice(0, 8);
 
   const statuses: OrderStatus[] = [
-    'PENDING',
+    'PENDING_CONFIRMATION',
     'CONFIRMED',
     'PROCESSING',
     'SHIPPED',
@@ -382,7 +397,11 @@ export function buildAnalyticsOverview(params: {
   ];
   const orderStatusDistribution = statuses.map((status) => ({
     status,
-    count: filteredOrders.filter((o) => o.status === status).length,
+    count: filteredOrders.filter((o) =>
+      status === 'PENDING_CONFIRMATION'
+        ? o.status === 'PENDING_CONFIRMATION' || o.status === 'PENDING'
+        : o.status === status
+    ).length,
   }));
 
   return {

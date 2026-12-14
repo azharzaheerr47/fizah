@@ -135,6 +135,7 @@ const CustomerSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     fullName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
+    whatsappPhone: { type: String, trim: true },
     city: { type: String, required: true, trim: true },
     address: { type: String, required: true, trim: true },
     ordersCount: { type: Number, default: 0, min: 0 },
@@ -149,13 +150,27 @@ const OrderItemEmbeddedSchema = new Schema(
     key: { type: String, required: true },
     productId: { type: String, required: true },
     name: { type: String, required: true },
+    productName: { type: String },
     price: { type: Number, required: true },
+    unitPrice: { type: Number },
+    lineTotal: { type: Number },
     selectedColor: { type: String, required: true },
     selectedColorHex: { type: String, required: true },
     selectedSize: { type: String, required: true },
     quantity: { type: Number, required: true, min: 1 },
     motif: { type: String, required: true },
     primaryImage: { type: String },
+    productImage: { type: String },
+  },
+  { _id: false }
+);
+
+const OrderStatusHistorySchema = new Schema(
+  {
+    status: { type: String, required: true },
+    note: { type: String, default: '' },
+    updatedBy: { type: String, default: '' },
+    updatedAt: { type: String, required: true },
   },
   { _id: false }
 );
@@ -164,13 +179,36 @@ const OrderSchema = new Schema(
   {
     orderNumber: { type: String, required: true, unique: true, index: true },
     customerId: { type: String, index: true },
+    customerName: { type: String, trim: true },
+    email: { type: String, lowercase: true, trim: true, index: true },
+    primaryPhone: { type: String, trim: true, index: true },
+    whatsappPhone: { type: String, trim: true },
+    contactPreference: {
+      type: String,
+      enum: ['WhatsApp', 'Phone Call', 'Email'],
+      default: 'WhatsApp',
+    },
+    contactVerificationStatus: {
+      type: String,
+      enum: ['UNVERIFIED', 'EMAIL_VERIFIED', 'PHONE_VERIFIED'],
+      default: 'UNVERIFIED',
+    },
+    city: { type: String, trim: true },
+    deliveryAddress: { type: String, trim: true },
+    additionalInstructions: { type: String, default: '' },
     customer: {
       fullName: { type: String, required: true },
       phone: { type: String, required: true },
+      primaryPhone: { type: String },
+      whatsappPhone: { type: String },
+      sameAsPrimaryForWhatsapp: { type: Boolean, default: true },
+      contactPreference: { type: String, default: 'WhatsApp' },
       email: { type: String, required: true, index: true },
       city: { type: String, required: true },
       address: { type: String, required: true },
+      deliveryAddress: { type: String },
       notes: { type: String, default: '' },
+      additionalInstructions: { type: String, default: '' },
     },
     items: { type: [OrderItemEmbeddedSchema], default: [] },
     subtotal: { type: Number, required: true, min: 0 },
@@ -180,15 +218,32 @@ const OrderSchema = new Schema(
     total: { type: Number, required: true, min: 0 },
     paymentMethod: {
       type: String,
-      enum: ['Cash on Delivery', 'WhatsApp Order'],
+      enum: ['Cash on Delivery', 'Bank Transfer', 'WhatsApp Order'],
       default: 'Cash on Delivery',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['UNPAID', 'PENDING_VERIFICATION', 'PAID', 'REFUNDED'],
+      default: 'UNPAID',
     },
     status: {
       type: String,
-      enum: ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'],
-      default: 'PENDING',
+      enum: [
+        'PENDING_CONFIRMATION',
+        'PENDING',
+        'CONFIRMED',
+        'PROCESSING',
+        'SHIPPED',
+        'DELIVERED',
+        'CANCELLED',
+        'REFUNDED',
+      ],
+      default: 'PENDING_CONFIRMATION',
       index: true,
     },
+    adminNote: { type: String, default: '' },
+    statusHistory: { type: [OrderStatusHistorySchema], default: [] },
+    idempotencyKey: { type: String, unique: true, sparse: true },
     trackingNumber: { type: String },
     courierName: { type: String },
     estimatedDelivery: { type: String },
@@ -196,6 +251,7 @@ const OrderSchema = new Schema(
   },
   { timestamps: true }
 );
+OrderSchema.index({ createdAt: -1 });
 
 const OrderItemSchema = new Schema(
   {

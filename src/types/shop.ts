@@ -123,6 +123,8 @@ export interface CartItem {
   productId: string;
   name: string;
   price: number;
+  unitPrice?: number;
+  lineTotal?: number;
   selectedColor: string;
   selectedColorHex: string;
   selectedSize: string;
@@ -131,16 +133,41 @@ export interface CartItem {
   primaryImage?: string;
 }
 
+export type ContactPreference = 'WhatsApp' | 'Phone Call' | 'Email';
+
+export type ContactVerificationStatus =
+  | 'UNVERIFIED'
+  | 'EMAIL_VERIFIED'
+  | 'PHONE_VERIFIED';
+
+export type PaymentMethodType =
+  | 'Cash on Delivery'
+  | 'Bank Transfer'
+  | 'WhatsApp Order';
+
+export type PaymentStatus =
+  | 'UNPAID'
+  | 'PENDING_VERIFICATION'
+  | 'PAID'
+  | 'REFUNDED';
+
 export interface CheckoutDetails {
   fullName: string;
   phone: string;
+  primaryPhone?: string;
+  whatsappPhone?: string;
+  sameAsPrimaryForWhatsapp?: boolean;
+  contactPreference?: ContactPreference;
   email: string;
   address: string;
+  deliveryAddress?: string;
   city: string;
   notes: string;
+  additionalInstructions?: string;
 }
 
 export type OrderStatus =
+  | 'PENDING_CONFIRMATION'
   | 'PENDING'
   | 'CONFIRMED'
   | 'PROCESSING'
@@ -149,21 +176,45 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'REFUNDED';
 
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  note?: string;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
 export interface OrderRecord {
   orderNumber: string;
+  orderId?: string;
   customer: CheckoutDetails;
+  customerName?: string;
+  email?: string;
+  primaryPhone?: string;
+  whatsappPhone?: string;
+  contactPreference?: ContactPreference;
+  contactVerificationStatus?: ContactVerificationStatus;
+  city?: string;
+  deliveryAddress?: string;
+  additionalInstructions?: string;
   items: CartItem[];
   subtotal: number;
   discountAmount: number;
   couponCode?: string;
   deliveryFee: number;
+  deliveryCharges?: number;
   total: number;
-  paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+  totalAmount?: number;
+  paymentMethod: PaymentMethodType;
+  paymentStatus: PaymentStatus;
   status: OrderStatus;
+  orderStatus?: OrderStatus;
+  adminNote?: string;
+  statusHistory?: OrderStatusHistoryEntry[];
   trackingNumber?: string;
   courierName?: string;
   estimatedDelivery?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface CustomerRecord {
@@ -171,6 +222,7 @@ export interface CustomerRecord {
   email: string;
   fullName: string;
   phone: string;
+  whatsappPhone?: string;
   city: string;
   address: string;
   ordersCount: number;
@@ -324,6 +376,12 @@ export interface WebsiteSettingsRecord {
   privacyPolicy: string;
   termsConditions: string;
   refundPolicy: string;
+  bankTransferEnabled?: boolean;
+  bankName?: string;
+  bankAccountTitle?: string;
+  bankAccountNumber?: string;
+  bankIban?: string;
+  bankInstructions?: string;
   homepageContent: HomepageContentConfig;
 }
 
@@ -361,7 +419,11 @@ export interface InquiryRecord {
 export interface OrderConfirmation {
   orderNumber: string;
   placedAt: string;
-  paymentMethod: 'Cash on Delivery' | 'WhatsApp Order';
+  paymentMethod: PaymentMethodType;
+  paymentStatus: PaymentStatus;
+  status: OrderStatus;
+  estimatedDelivery?: string;
+  emailNotificationSent?: boolean;
   customer: CheckoutDetails;
   items: CartItem[];
   subtotal: number;

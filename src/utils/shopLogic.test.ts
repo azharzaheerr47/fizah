@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addOrIncrementCartItem,
+  buildAdminCustomerWhatsAppMessage,
   buildWhatsAppOrderMessage,
   buildWhatsAppUrl,
   calculateCartCount,
@@ -9,8 +10,13 @@ import {
   calculateDeliveryFee,
   calculateOrderTotal,
   filterProducts,
+  formatOrderStatusLabel,
   formatPKR,
   getEffectiveProductPrice,
+  isValidEmailAddress,
+  normalizeCheckoutDetails,
+  normalizeEmail,
+  normalizePakistaniMobile,
   removeCartItem,
   updateCartItemQuantity,
   validateCheckoutForm,
@@ -129,12 +135,27 @@ test('filterProducts filters by category, search query, unpublished exclusion, a
   assert.equal(sortedLow[0].id, 'tulip-bouquet');
 });
 
-test('validateCheckoutForm rejects empty fields and accepts valid customer input', () => {
+test('email and Pakistani mobile validation and normalization work strictly', () => {
+  assert.equal(normalizeEmail('  Ayesha.Khan@Example.COM '), 'ayesha.khan@example.com');
+  assert.equal(isValidEmailAddress('ayesha@example.com'), true);
+  assert.equal(isValidEmailAddress('test@invalid'), false);
+  assert.equal(isValidEmailAddress('bad email@example.com'), false);
+  assert.equal(isValidEmailAddress('no-tld@domain.1'), false);
+
+  assert.equal(normalizePakistaniMobile('03001234567'), '+923001234567');
+  assert.equal(normalizePakistaniMobile('0300-123-4567'), '+923001234567');
+  assert.equal(normalizePakistaniMobile('923219876543'), '+923219876543');
+  assert.equal(normalizePakistaniMobile('+92 333 1112233'), '+923331112233');
+  assert.equal(normalizePakistaniMobile('02134567890'), null);
+  assert.equal(normalizePakistaniMobile('030012345'), null);
+});
+
+test('validateCheckoutForm rejects invalid fields and normalizes WhatsApp checkbox behavior', () => {
   const emptyErrors = validateCheckoutForm({
-    fullName: '',
+    fullName: 'Al',
     phone: '123',
-    email: 'invalid',
-    address: '',
+    email: 'test@invalid',
+    address: 'Short',
     city: '',
     notes: '',
   });
@@ -144,18 +165,39 @@ test('validateCheckoutForm rejects empty fields and accepts valid customer input
   assert.ok(emptyErrors.address);
   assert.ok(emptyErrors.city);
 
-  const validErrors = validateCheckoutForm({
+  const separateInvalid = validateCheckoutForm({
     fullName: 'Ayesha Khan',
     phone: '03001234567',
-    email: 'ayesha@example.com',
+    sameAsPrimaryForWhatsapp: false,
+    whatsappPhone: '123',
+    email: 'Ayesha@Example.com',
     address: 'House 14, Street 5, Gulberg III',
     city: 'Lahore',
     notes: '',
   });
-  assert.deepEqual(validErrors, {});
+  assert.ok(separateInvalid.whatsappPhone);
+
+  const valid = {
+    fullName: '  Ayesha   Khan  ',
+    phone: '0300 1234567',
+    sameAsPrimaryForWhatsapp: true,
+    contactPreference: 'WhatsApp' as const,
+    email: '  Ayesha@Example.COM ',
+    address: 'House 14, Street 5, Gulberg III',
+    city: 'Lahore',
+    notes: 'Please gift wrap',
+  };
+  assert.deepEqual(validateCheckoutForm(valid), {});
+
+  const normalized = normalizeCheckoutDetails(valid);
+  assert.equal(normalized.fullName, 'Ayesha Khan');
+  assert.equal(normalized.email, 'ayesha@example.com');
+  assert.equal(normalized.primaryPhone, '+923001234567');
+  assert.equal(normalized.whatsappPhone, '+923001234567');
+  assert.equal(normalized.contactPreference, 'WhatsApp');
 });
 
-test('buildWhatsAppOrderMessage includes items, variations, discount, total, and customer info', () => {
+test('buildWhatsAppOrderMessage and buildAdminCustomerWhatsAppMessage format accurately', () => {
   const cart = addOrIncrementCartItem([], sampleProducts[0], 'Lavender Mist', 'Standard', 2);
   const message = buildWhatsAppOrderMessage(
     cart,
@@ -164,7 +206,7 @@ test('buildWhatsAppOrderMessage includes items, variations, discount, total, and
     7000,
     {
       fullName: 'Sana Tariq',
-      phone: '03219876543',
+      phone: '+923219876543',
       city: 'Islamabad',
       address: 'Sector F-7/2, Street 12',
     },
@@ -180,4 +222,21 @@ test('buildWhatsAppOrderMessage includes items, variations, discount, total, and
 
   const url = buildWhatsAppUrl('+92 300 123 4567', message);
   assert.ok(url.startsWith('https://wa.me/923001234567?text='));
+
+  const adminMsg = buildAdminCustomerWhatsAppMessage('Ayesha Khan', 'FK-1A2B3C4D');
+  assert.equal(
+    adminMsg,
+    [
+      'Hello Ayesha Khan!',
+      '',
+      'Thank you for placing your order with FIZAH.KNITS.',
+      '',
+      'We are contacting you regarding your order FK-1A2B3C4D.',
+      '',
+      'Please confirm the details of your order.',
+      '',
+      'Thank you!',
+    ].join('\n')
+  );
+  assert.equal(formatOrderStatusLabel('PENDING_CONFIRMATION'), 'Pending Confirmation');
 });

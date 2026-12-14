@@ -204,29 +204,142 @@ export function filterProducts(
   return sorted;
 }
 
-export type CheckoutValidationErrors = Partial<Record<keyof CheckoutDetails, string>>;
+export type CheckoutValidationErrors = Partial<
+  Record<
+    | keyof CheckoutDetails
+    | 'primaryPhone'
+    | 'whatsappPhone'
+    | 'deliveryAddress'
+    | 'contactPreference',
+    string
+  >
+>;
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmailAddress(raw: string): boolean {
+  const email = normalizeEmail(raw);
+  if (!email || email.length > 254 || /\s/.test(email)) return false;
+  const parts = email.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || local.length > 64 || domain.length > 253) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return false;
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local)) return false;
+  const domainLabels = domain.split('.');
+  if (domainLabels.length < 2) return false;
+  const tld = domainLabels[domainLabels.length - 1];
+  if (!/^[a-z]{2,24}$/i.test(tld)) return false;
+  return domainLabels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
+export function normalizePakistaniMobile(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, '');
+  if (!cleaned) return null;
+  const match = cleaned.match(/^(?:\+?92|0092|0)(3\d{9})$/);
+  if (!match) return null;
+  return `+92${match[1]}`;
+}
+
+export function normalizeAlternativePhone(raw: string): string | null {
+  const pk = normalizePakistaniMobile(raw);
+  if (pk) return pk;
+  const cleaned = raw.trim().replace(/[\s\-().]/g, '');
+  if (/^\+[1-9]\d{7,14}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+
+export function normalizeCheckoutDetails(details: CheckoutDetails): CheckoutDetails {
+  const rawPrimary = (details.primaryPhone ?? details.phone ?? '').trim();
+  const normalizedPrimary = normalizePakistaniMobile(rawPrimary) || rawPrimary;
+  const sameAsPrimary = details.sameAsPrimaryForWhatsapp !== false;
+  const rawWhatsapp = (details.whatsappPhone ?? '').trim();
+  const normalizedWhatsapp = sameAsPrimary
+    ? normalizedPrimary
+    : normalizeAlternativePhone(rawWhatsapp) || rawWhatsapp;
+  const address = (details.deliveryAddress ?? details.address ?? '').trim();
+  const notes = (details.additionalInstructions ?? details.notes ?? '').trim();
+  const email = normalizeEmail(details.email || '');
+  const contactPreference =
+    details.contactPreference === 'Phone Call' ||
+    details.contactPreference === 'Email' ||
+    details.contactPreference === 'WhatsApp'
+      ? details.contactPreference
+      : 'WhatsApp';
+
+  return {
+    fullName: (details.fullName || '').trim().replace(/\s+/g, ' '),
+    phone: normalizedPrimary,
+    primaryPhone: normalizedPrimary,
+    whatsappPhone: normalizedWhatsapp,
+    sameAsPrimaryForWhatsapp: sameAsPrimary,
+    contactPreference,
+    email,
+    city: (details.city || '').trim().replace(/\s+/g, ' '),
+    address,
+    deliveryAddress: address,
+    notes,
+    additionalInstructions: notes,
+  };
+}
 
 export function validateCheckoutForm(
   details: CheckoutDetails
 ): CheckoutValidationErrors {
   const errors: CheckoutValidationErrors = {};
-  if (!details.fullName.trim() || details.fullName.trim().length < 2) {
-    errors.fullName = 'Please enter your full name.';
+  const fullName = (details.fullName || '').trim().replace(/\s+/g, ' ');
+  if (fullName.length < 3 || fullName.length > 100 || !/[a-zA-Z\u0600-\u06FF]/.test(fullName)) {
+    errors.fullName = 'Please enter your full name (3–100 characters).';
   }
-  const phoneDigits = details.phone.replace(/[^\d+]/g, '');
-  if (!phoneDigits || phoneDigits.length < 10) {
-    errors.phone = 'Please enter a valid contact phone number (at least 10 digits).';
+
+  const email = normalizeEmail(details.email || '');
+  if (!isValidEmailAddress(email)) {
+    errors.email = 'Please enter a valid email address (e.g. name@example.com).';
   }
-  const email = details.email.trim();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = 'Please enter a valid email address.';
+
+  const rawPrimary = (details.primaryPhone ?? details.phone ?? '').trim();
+  const normalizedPrimary = normalizePakistaniMobile(rawPrimary);
+  if (!normalizedPrimary) {
+    const msg =
+      'Please enter a valid Pakistani mobile number (03XXXXXXXXX, 923XXXXXXXXX, or +923XXXXXXXXX).';
+    errors.phone = msg;
+    errors.primaryPhone = msg;
   }
-  if (!details.city.trim() || details.city.trim().length < 2) {
-    errors.city = 'Please enter your city.';
+
+  const sameAsPrimary = details.sameAsPrimaryForWhatsapp !== false;
+  if (!sameAsPrimary) {
+    const rawWa = (details.whatsappPhone || '').trim();
+    if (!normalizeAlternativePhone(rawWa)) {
+      errors.whatsappPhone =
+        'Please enter a valid WhatsApp / alternative number (e.g. 03001234567 or +923001234567).';
+    }
   }
-  if (!details.address.trim() || details.address.trim().length < 6) {
-    errors.address = 'Please enter your complete delivery address.';
+
+  const city = (details.city || '').trim();
+  if (city.length < 2 || city.length > 80) {
+    errors.city = 'Please enter your city (2–80 characters).';
   }
+
+  const address = (details.deliveryAddress ?? details.address ?? '').trim();
+  if (address.length < 10 || address.length > 300) {
+    const msg =
+      'Please enter your complete delivery address including house/street/area details (at least 10 characters).';
+    errors.address = msg;
+    errors.deliveryAddress = msg;
+  }
+
+  if (
+    details.contactPreference &&
+    !['WhatsApp', 'Phone Call', 'Email'].includes(details.contactPreference)
+  ) {
+    errors.contactPreference = 'Please select how you prefer to be contacted.';
+  }
+
   return errors;
 }
 
@@ -269,23 +382,69 @@ export function buildWhatsAppOrderMessage(
     customer &&
     (customer.fullName?.trim() ||
       customer.phone?.trim() ||
+      customer.primaryPhone?.trim() ||
       customer.city?.trim() ||
       customer.address?.trim());
 
   if (hasCustomer && customer) {
+    const primary = (customer.primaryPhone || customer.phone || '').trim();
+    const wa = (customer.whatsappPhone || '').trim();
+    const addr = (customer.deliveryAddress || customer.address || '').trim();
+    const notes = (customer.additionalInstructions || customer.notes || '').trim();
     lines.push('');
     lines.push('*Customer Details:*');
     if (customer.fullName?.trim()) lines.push(`Name: ${customer.fullName.trim()}`);
-    if (customer.phone?.trim()) lines.push(`Phone: ${customer.phone.trim()}`);
+    if (primary) lines.push(`Phone: ${primary}`);
+    if (wa && wa !== primary) lines.push(`WhatsApp: ${wa}`);
     if (customer.email?.trim()) lines.push(`Email: ${customer.email.trim()}`);
+    if (customer.contactPreference) lines.push(`Preferred Contact: ${customer.contactPreference}`);
     if (customer.city?.trim()) lines.push(`City: ${customer.city.trim()}`);
-    if (customer.address?.trim()) lines.push(`Address: ${customer.address.trim()}`);
-    if (customer.notes?.trim()) lines.push(`Notes: ${customer.notes.trim()}`);
+    if (addr) lines.push(`Address: ${addr}`);
+    if (notes) lines.push(`Instructions: ${notes}`);
   }
 
   lines.push('');
   lines.push('Thank you!');
   return lines.join('\n');
+}
+
+export function buildAdminCustomerWhatsAppMessage(
+  customerName: string,
+  orderId: string
+): string {
+  return [
+    `Hello ${customerName.trim()}!`,
+    '',
+    'Thank you for placing your order with FIZAH.KNITS.',
+    '',
+    `We are contacting you regarding your order ${orderId.trim()}.`,
+    '',
+    'Please confirm the details of your order.',
+    '',
+    'Thank you!',
+  ].join('\n');
+}
+
+export function formatOrderStatusLabel(status: string): string {
+  switch (status) {
+    case 'PENDING_CONFIRMATION':
+    case 'PENDING':
+      return 'Pending Confirmation';
+    case 'CONFIRMED':
+      return 'Confirmed';
+    case 'PROCESSING':
+      return 'Processing';
+    case 'SHIPPED':
+      return 'Shipped';
+    case 'DELIVERED':
+      return 'Delivered';
+    case 'CANCELLED':
+      return 'Cancelled';
+    case 'REFUNDED':
+      return 'Refunded';
+    default:
+      return status;
+  }
 }
 
 export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
@@ -294,6 +453,6 @@ export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
 }
 
 export function generateOrderNumber(): string {
-  const suffix = Math.floor(1000 + Math.random() * 9000);
+  const suffix = Math.floor(100000 + Math.random() * 900000);
   return `FK-${suffix}`;
 }
