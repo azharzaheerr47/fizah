@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
+import { buildRouteCanonicalPath } from '../utils/seo';
 import {
   buildGeneralWhatsAppMessage,
   buildWhatsAppUrl,
@@ -37,14 +38,17 @@ export function Navbar({
       key === 'shop' &&
       currentRoute.page === 'shop' &&
       !currentRoute.newOnly &&
-      (!currentRoute.collection || currentRoute.collection === 'all')
+      !currentRoute.wishlistOnly &&
+      (!currentRoute.collection || currentRoute.collection === 'all') &&
+      (!currentRoute.category || currentRoute.category === 'all')
     )
       return true;
     if (
       key === 'collections' &&
-      currentRoute.page === 'shop' &&
-      currentRoute.collection &&
-      currentRoute.collection !== 'all'
+      (currentRoute.page === 'collections' ||
+        (currentRoute.page === 'shop' &&
+          ((currentRoute.collection && currentRoute.collection !== 'all') ||
+            (currentRoute.category && currentRoute.category !== 'all'))))
     )
       return true;
     if (key === 'new' && currentRoute.page === 'shop' && currentRoute.newOnly)
@@ -64,7 +68,7 @@ export function Navbar({
     {
       key: 'collections',
       label: 'Collections',
-      route: { page: 'shop', category: 'all', collection: 'crochet-fashion' },
+      route: { page: 'collections' },
     },
     {
       key: 'new',
@@ -75,9 +79,14 @@ export function Navbar({
     { key: 'contact', label: 'Contact', route: { page: 'contact' } },
   ];
 
-  const handleLinkClick = (route: PageRoute) => {
-    setMobileMenuOpen(false);
-    onNavigate(route);
+  const handleLinkClick = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onNavigate(route);
+    } else {
+      setMobileMenuOpen(false);
+    }
   };
 
   const announcement = settings?.storeAnnouncement?.trim();
@@ -115,10 +124,7 @@ export function Navbar({
 
           <a
             href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              handleLinkClick({ page: 'home' });
-            }}
+            onClick={(e) => handleLinkClick(e, { page: 'home' })}
             aria-label={`${settings?.brandName || 'FIZAH.KNITS'} Home`}
             className="shrink-0"
           >
@@ -130,14 +136,12 @@ export function Navbar({
         <nav aria-label="Primary" className="hidden items-center gap-7 lg:flex">
           {navItems.map((item) => {
             const active = isNavActive(item.key);
+            const href = buildRouteCanonicalPath(item.route);
             return (
               <a
                 key={item.key}
-                href={`/${item.key === 'home' ? '' : item.key}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleLinkClick(item.route);
-                }}
+                href={href}
+                onClick={(e) => handleLinkClick(e, item.route)}
                 className={`relative shrink-0 whitespace-nowrap py-1 text-sm font-medium transition-colors ${
                   active
                     ? 'text-[#76546A] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-full after:bg-[#C58F9D]'
@@ -161,10 +165,10 @@ export function Navbar({
             <Search className="h-[18px] w-[18px]" />
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              handleLinkClick({
+          <a
+            href="/shop?wishlist=1"
+            onClick={(e) =>
+              handleLinkClick(e, {
                 page: 'shop',
                 category: 'all',
                 collection: 'all',
@@ -180,7 +184,7 @@ export function Navbar({
                 {wishlistCount}
               </span>
             )}
-          </button>
+          </a>
 
           <a
             href={igUrl}
@@ -215,11 +219,12 @@ export function Navbar({
           <div className="flex flex-col space-y-1">
             {navItems.map((item) => {
               const active = isNavActive(item.key);
+              const href = buildRouteCanonicalPath(item.route);
               return (
-                <button
+                <a
                   key={item.key}
-                  type="button"
-                  onClick={() => handleLinkClick(item.route)}
+                  href={href}
+                  onClick={(e) => handleLinkClick(e, item.route)}
                   className={`flex min-h-11 items-center justify-between rounded-lg px-3 text-left text-base font-medium transition-colors ${
                     active
                       ? 'bg-[#F5E6EA] text-[#76546A]'
@@ -227,7 +232,7 @@ export function Navbar({
                   }`}
                 >
                   <span>{item.label}</span>
-                </button>
+                </a>
               );
             })}
 

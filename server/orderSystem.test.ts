@@ -366,3 +366,119 @@ test('Storefront exposes official WhatsApp & Instagram defaults and Admin settin
     }
   }
 });
+
+test('Technical SEO endpoints serve dynamic robots.txt, sitemap.xml, 301 redirects, per-route SSR metadata/JSON-LD, and private noindex headers', async () => {
+  const tempDb = path.join(os.tmpdir(), `fizah_seo_test_${Date.now()}.db`);
+  const prevDbEnv = process.env.SQLITE_DB_PATH;
+  const prevMongo = process.env.MONGODB_URI;
+  const prevSiteUrl = process.env.SITE_URL;
+  delete process.env.MONGODB_URI;
+  process.env.SQLITE_DB_PATH = tempDb;
+  process.env.SITE_URL = 'https://fizahknits.com';
+
+  const app = await createApiApp();
+  const server = app.listen(0);
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. /robots.txt
+    const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/);
+    const robotsBody = await robotsRes.text();
+    assert.match(robotsBody, /Disallow: \/admin\//);
+    assert.match(robotsBody, /Disallow: \/api\//);
+    assert.match(robotsBody, /Disallow: \/checkout/);
+    assert.match(robotsBody, /Sitemap: https:\/\/fizahknits\.com\/sitemap\.xml/);
+
+    // 2. /sitemap.xml
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    assert.match(sitemapRes.headers.get('content-type') || '', /xml/);
+    const sitemapBody = await sitemapRes.text();
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/<\/loc>/);
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/shop<\/loc>/);
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/collections<\/loc>/);
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/collections\/crochet-bags<\/loc>/);
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/collections\/crochet-gloves<\/loc>/);
+    assert.match(sitemapBody, /<loc>https:\/\/fizahknits\.com\/product\/crochet-daisy-tote-bag<\/loc>/);
+    assert.doesNotMatch(sitemapBody, /\/admin/);
+    assert.doesNotMatch(sitemapBody, /\/checkout/);
+
+    // 3. /api/* emits X-Robots-Tag: noindex, nofollow
+    const apiHealth = await fetch(`${baseUrl}/api/health`);
+    assert.equal(apiHealth.headers.get('x-robots-tag'), 'noindex, nofollow');
+
+    // 4. Permanent 301 canonical redirects
+    const productsRedirect = await fetch(`${baseUrl}/products/crochet-daisy-tote-bag`, {
+      redirect: 'manual',
+    });
+    assert.equal(productsRedirect.status, 301);
+    assert.equal(
+      productsRedirect.headers.get('location'),
+      'https://fizahknits.com/product/crochet-daisy-tote-bag'
+    );
+
+    const catAliasRedirect = await fetch(`${baseUrl}/collections/bags`, {
+      redirect: 'manual',
+    });
+    assert.equal(catAliasRedirect.status, 301);
+    assert.equal(
+      catAliasRedirect.headers.get('location'),
+      'https://fizahknits.com/collections/crochet-bags'
+    );
+
+    // 5. Dynamic SSR HTML metadata + JSON-LD for product page
+    const productHtmlRes = await fetch(`${baseUrl}/product/crochet-daisy-tote-bag`);
+    assert.equal(productHtmlRes.status, 200);
+    const productHtml = await productHtmlRes.text();
+    assert.match(productHtml, /<title>Crochet Daisy Tote Bag[^<]*FIZAH\.KNITS<\/title>/);
+    assert.match(
+      productHtml,
+      /<link rel="canonical" href="https:\/\/fizahknits\.com\/product\/crochet-daisy-tote-bag" \/>/
+    );
+    assert.match(productHtml, /"@type":"Product"/);
+    assert.match(productHtml, /"@type":"BreadcrumbList"/);
+    assert.match(productHtml, /"priceCurrency":"PKR"/);
+    assert.doesNotMatch(productHtml, /aggregateRating/);
+
+    // 6. Collection page SSR metadata
+    const colHtmlRes = await fetch(`${baseUrl}/collections/crochet-sweaters`);
+    assert.equal(colHtmlRes.status, 200);
+    const colHtml = await colHtmlRes.text();
+    assert.match(colHtml, /<link rel="canonical" href="https:\/\/fizahknits\.com\/collections\/crochet-sweaters" \/>/);
+    assert.match(colHtml, /"@type":"CollectionPage"/);
+
+    // 7. Admin & Checkout SSR noindex + X-Robots-Tag
+    const adminHtmlRes = await fetch(`${baseUrl}/admin`);
+    assert.equal(adminHtmlRes.status, 200);
+    assert.equal(adminHtmlRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+    const adminHtml = await adminHtmlRes.text();
+    assert.match(adminHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+
+    const checkoutHtmlRes = await fetch(`${baseUrl}/checkout`);
+    assert.equal(checkoutHtmlRes.status, 200);
+    assert.equal(checkoutHtmlRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+
+    // 8. Unknown path returns HTTP 404 + noindex (prevents soft-404)
+    const missingRes = await fetch(`${baseUrl}/totally-nonexistent-page-xyz`);
+    assert.equal(missingRes.status, 404);
+    assert.equal(missingRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevDbEnv !== undefined) process.env.SQLITE_DB_PATH = prevDbEnv;
+    else delete process.env.SQLITE_DB_PATH;
+    if (prevSiteUrl !== undefined) process.env.SITE_URL = prevSiteUrl;
+    else delete process.env.SITE_URL;
+    if (prevMongo !== undefined) process.env.MONGODB_URI = prevMongo;
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {
+        fs.unlinkSync(`${tempDb}${suffix}`);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+});
+

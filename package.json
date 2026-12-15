@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server/vercelHandler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/_lib/handler.js",
+    "build": "vite build && node -e \"import('node:fs').then(fs=>fs.copyFileSync('dist/index.html','api/_lib/index.html'))\" && esbuild server/vercelHandler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/_lib/handler.js",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

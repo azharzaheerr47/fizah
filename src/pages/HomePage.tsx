@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import {
@@ -14,6 +15,7 @@ import type {
   ReviewRecord,
   WebsiteSettingsRecord,
 } from '../types/shop';
+import { resolveCollectionSlugFromCategory } from '../utils/seo';
 import {
   buildGeneralWhatsAppMessage,
   buildWhatsAppUrl,
@@ -98,6 +100,13 @@ export function HomePage({
   );
   const igHandle = settings?.instagramHandle || STORE_CONFIG.instagramHandle;
 
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
+  };
+
   return (
     <div>
       {/* 1. HERO SECTION */}
@@ -119,23 +128,30 @@ export function HomePage({
               {heroDescription}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+              <a
+                href="/shop"
+                onClick={(e) =>
+                  handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+                }
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#5E4154]"
               >
                 <span>Explore Collection</span>
                 <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate({ page: 'shop', category: 'all', collection: 'all', newOnly: true })
+              </a>
+              <a
+                href="/new"
+                onClick={(e) =>
+                  handleLinkNav(e, {
+                    page: 'shop',
+                    category: 'all',
+                    collection: 'all',
+                    newOnly: true,
+                  })
                 }
                 className="inline-flex items-center whitespace-nowrap rounded-full border border-[#C58F9D] bg-white px-6 py-3 text-sm font-medium text-[#30262B] transition-colors hover:bg-[#F5E6EA]"
               >
                 Shop New Arrivals
-              </button>
+              </a>
             </div>
           </div>
 
@@ -143,6 +159,11 @@ export function HomePage({
             <img
               src={heroImage}
               alt="FIZAH.KNITS handmade crochet daisy tote bag, pastel tulip bouquet, and lavender granny square cardigan"
+              width={1200}
+              height={900}
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
@@ -161,44 +182,49 @@ export function HomePage({
               Explore by Craft &amp; Form
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+          <a
+            href="/collections"
+            onClick={(e) => handleLinkNav(e, { page: 'collections' })}
             className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[#76546A] hover:underline sm:self-auto"
           >
-            <span>Browse Full Catalogue</span>
+            <span>Browse All Collections</span>
             <ArrowRight className="h-4 w-4" />
-          </button>
+          </a>
         </div>
 
         <div className="mt-8 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-          {visibleCategories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => onNavigate({ page: 'shop', category: cat.id, collection: 'all' })}
-              className="group flex flex-col overflow-hidden rounded-xl border border-[#EBDCE1] bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#F5E6EA]">
-                <ProductMedia
-                  src={cat.image}
-                  alt={cat.name}
-                  motif={cat.motif}
-                  colorHex={cat.accentHex}
-                  className="h-full w-full"
-                  imgClassName="group-hover:scale-[1.04]"
-                />
-              </div>
-              <div className="p-4">
-                <h3 className="font-display text-xl font-semibold text-[#30262B] transition-colors group-hover:text-[#76546A]">
-                  {cat.name}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-xs text-[#5C4A54]">
-                  {cat.subtitle}
-                </p>
-              </div>
-            </button>
-          ))}
+          {visibleCategories.map((cat) => {
+            const colSlug = resolveCollectionSlugFromCategory(cat.id);
+            return (
+              <a
+                key={cat.id}
+                href={`/collections/${encodeURIComponent(colSlug)}`}
+                onClick={(e) =>
+                  handleLinkNav(e, { page: 'shop', category: cat.id, collection: 'all' })
+                }
+                className="group flex flex-col overflow-hidden rounded-xl border border-[#EBDCE1] bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#F5E6EA]">
+                  <ProductMedia
+                    src={cat.image}
+                    alt={`${cat.name} — handmade crochet at FIZAH.KNITS`}
+                    motif={cat.motif}
+                    colorHex={cat.accentHex}
+                    className="h-full w-full"
+                    imgClassName="group-hover:scale-[1.04]"
+                  />
+                </div>
+                <div className="p-4">
+                  <h3 className="font-display text-xl font-semibold text-[#30262B] transition-colors group-hover:text-[#76546A]">
+                    {cat.name}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-xs text-[#5C4A54]">
+                    {cat.subtitle}
+                  </p>
+                </div>
+              </a>
+            );
+          })}
         </div>
       </section>
 
@@ -214,14 +240,16 @@ export function HomePage({
                 Boutique Best Sellers
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+            <a
+              href="/shop"
+              onClick={(e) =>
+                handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+              }
               className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[#76546A] hover:underline sm:self-auto"
             >
               <span>Shop All {publishedProducts.length} Designs</span>
               <ArrowRight className="h-4 w-4" />
-            </button>
+            </a>
           </div>
 
           <div className="mt-8 grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-4">
@@ -250,18 +278,23 @@ export function HomePage({
               New Arrivals for Soft Seasons
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-[#5C4A54]">
-              Delicate coquette ribbons, heirloom floral bucket hats, pastel ribbon bags, and cloud-soft knits designed in small, unhurried batches.
+              Delicate coquette ribbons, heirloom floral bucket hats, pastel ribbon bags, and cloud-soft knits designed in small, unhurried batches at the Fizah store.
             </p>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate({ page: 'shop', category: 'all', collection: 'all', newOnly: true })
+            <a
+              href="/new"
+              onClick={(e) =>
+                handleLinkNav(e, {
+                  page: 'shop',
+                  category: 'all',
+                  collection: 'all',
+                  newOnly: true,
+                })
               }
               className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#76546A] px-6 py-2.5 text-sm font-medium text-[#76546A] transition-colors hover:bg-[#76546A] hover:text-white"
             >
               <span>View All New Arrivals</span>
               <ArrowRight className="h-4 w-4" />
-            </button>
+            </a>
           </div>
 
           <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:col-span-8">
@@ -285,7 +318,11 @@ export function HomePage({
           <div className="min-h-[280px] bg-[#F5E6EA] lg:col-span-6">
             <img
               src={brandStoryImage}
-              alt="Handcrafted lavender granny square crochet cardigan hanging in natural light"
+              alt="Handcrafted lavender granny square crochet cardigan hanging in natural light at FIZAH.KNITS"
+              width={900}
+              height={750}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
@@ -304,14 +341,14 @@ export function HomePage({
               {brandStoryBody2}
             </p>
             <div className="mt-7">
-              <button
-                type="button"
-                onClick={() => onNavigate({ page: 'about' })}
+              <a
+                href="/about"
+                onClick={(e) => handleLinkNav(e, { page: 'about' })}
                 className="inline-flex items-center gap-2 rounded-full bg-[#30262B] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#493A41]"
               >
                 <span>Read Our Story</span>
                 <ArrowRight className="h-4 w-4" />
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -425,19 +462,23 @@ export function HomePage({
 
           <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {galleryTiles.map((tile) => (
-              <button
+              <a
                 key={tile.id}
-                type="button"
-                onClick={() => onNavigate({ page: 'product', productId: tile.linkedProductId })}
+                href={`/product/${encodeURIComponent(tile.linkedProductId)}`}
+                onClick={(e) =>
+                  handleLinkNav(e, { page: 'product', productId: tile.linkedProductId })
+                }
                 className="group relative flex flex-col overflow-hidden rounded-xl border border-[#EBDCE1] bg-white text-left"
               >
                 <div className="aspect-square w-full overflow-hidden bg-[#F5E6EA]">
                   <ProductMedia
                     src={tile.image}
-                    alt={tile.title}
+                    alt={`${tile.title} — ${tile.categoryHint} by FIZAH.KNITS`}
                     motif={tile.motif}
                     colorHex={tile.colorHex}
                     accentHex={tile.accentHex}
+                    width={500}
+                    height={500}
                     className="h-full w-full"
                     imgClassName="group-hover:scale-105"
                   />
@@ -448,7 +489,7 @@ export function HomePage({
                     {tile.title}
                   </p>
                 </div>
-              </button>
+              </a>
             ))}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
 import {
@@ -63,10 +64,31 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
     STORE_CONFIG.instagramUrl
   );
 
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
+  };
+
   return (
     <div>
       <section className="border-b border-[#EBDCE1] bg-[#F5E6EA]/70">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#5C4A54]">
+            <a
+              href="/"
+              onClick={(e) => handleLinkNav(e, { page: 'home' })}
+              className="hover:text-[#76546A]"
+            >
+              Home
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="font-medium text-[#30262B]">About Us</span>
+          </nav>
+        </div>
+
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-10 sm:px-6 md:py-16 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-6">
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
               About {brandName}
@@ -85,6 +107,11 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
             <img
               src={heroImage}
               alt="Handmade pastel crochet tote, tulips, and cardigan in FIZAH.KNITS studio"
+              width={1200}
+              height={750}
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className="aspect-[16/10] w-full object-cover"
             />
@@ -124,13 +151,21 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
           <div className="grid grid-cols-2 gap-4 lg:col-span-6">
             <img
               src={DAISY_TOTE_IMAGE}
-              alt="Crochet Daisy Tote Bag detail"
+              alt="Handmade Crochet Daisy Tote Bag by FIZAH.KNITS"
+              width={600}
+              height={450}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="aspect-[4/3] w-full rounded-2xl border border-[#EBDCE1] object-cover"
             />
             <img
               src={TULIP_BOUQUET_IMAGE}
-              alt="Handmade Crochet Tulip Bouquet"
+              alt="Handmade Crochet Tulip Bouquet stitched with love at FIZAH.KNITS"
+              width={600}
+              height={450}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="aspect-[4/3] w-full rounded-2xl border border-[#EBDCE1] object-cover"
             />
@@ -148,7 +183,35 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
                 <strong className="text-[#30262B]">Authentic Handcraft:</strong> Every knot and petal is formed by hand, never mass-produced on factory knitting looms.
               </li>
               <li>
-                <strong className="text-[#30262B]">Custom Colorways:</strong> Love a cardigan or bouquet in a different pastel shade? We gladly customize yarn palettes on request.
+                <strong className="text-[#30262B]">Custom Colorways:</strong> Love a{' '}
+                <a
+                  href="/collections/crochet-sweaters"
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'sweaters',
+                      collection: 'all',
+                    })
+                  }
+                  className="font-medium text-[#76546A] hover:underline"
+                >
+                  crochet sweater
+                </a>{' '}
+                or{' '}
+                <a
+                  href="/collections/crochet-flowers"
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'all',
+                      collection: 'crochet-flowers',
+                    })
+                  }
+                  className="font-medium text-[#76546A] hover:underline"
+                >
+                  crochet bouquet
+                </a>{' '}
+                in a different pastel shade? We gladly customize yarn palettes on request.
               </li>
               <li>
                 <strong className="text-[#30262B]">Thoughtful Packaging:</strong> Ready to gift out of the box with handwritten notes and easy nationwide Cash on Delivery.
@@ -156,21 +219,23 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
             </ul>
 
             <div className="mt-7 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+              <a
+                href="/shop"
+                onClick={(e) =>
+                  handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+                }
                 className="inline-flex items-center gap-2 rounded-full bg-[#76546A] px-6 py-3 text-sm font-medium text-white hover:bg-[#5E4154]"
               >
                 <span>Shop the Collection</span>
                 <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate({ page: 'contact' })}
+              </a>
+              <a
+                href="/contact"
+                onClick={(e) => handleLinkNav(e, { page: 'contact' })}
                 className="rounded-full border border-[#C58F9D] bg-white px-6 py-3 text-sm font-medium text-[#30262B] hover:bg-[#F5E6EA]"
               >
                 Request Custom Order
-              </button>
+              </a>
               <a
                 href={igUrl}
                 target="_blank"

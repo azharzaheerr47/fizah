@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -17,6 +17,7 @@ import type {
   ReviewRecord,
   WebsiteSettingsRecord,
 } from '../types/shop';
+import { resolveCollectionSlugFromCategory } from '../utils/seo';
 import {
   buildProductInquiryWhatsAppMessage,
   buildWhatsAppUrl,
@@ -101,6 +102,13 @@ export function ProductDetailPage({
     };
   }, [product]);
 
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
+  };
+
   const activeColor = product.colors[selectedColorIdx] || product.colors[0];
   const isWishlisted = wishlistIds.includes(product.id);
   const effectivePrice = getEffectiveProductPrice(product);
@@ -117,6 +125,8 @@ export function ProductDetailPage({
     settings?.instagramUrl,
     STORE_CONFIG.instagramUrl
   );
+  const collectionSlug =
+    product.collection || resolveCollectionSlugFromCategory(product.category);
 
   const galleryViews: { id: string; label: string; type: 'photo' | 'artwork'; src?: string }[] = [];
   if (product.primaryImage) {
@@ -213,28 +223,37 @@ export function ProductDetailPage({
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
       {/* Breadcrumb */}
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-[#5C4A54]">
-        <button
-          type="button"
-          onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-6 flex flex-wrap items-center gap-2 text-xs text-[#5C4A54]"
+      >
+        <a
+          href="/shop"
+          onClick={(e) =>
+            handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+          }
           className="inline-flex items-center gap-1.5 font-medium text-[#30262B] hover:text-[#76546A]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Shop</span>
-        </button>
+        </a>
         <span aria-hidden="true">/</span>
-        <button
-          type="button"
-          onClick={() =>
-            onNavigate({ page: 'shop', category: product.category, collection: 'all' })
+        <a
+          href={`/collections/${encodeURIComponent(collectionSlug)}`}
+          onClick={(e) =>
+            handleLinkNav(e, {
+              page: 'shop',
+              category: product.category,
+              collection: 'all',
+            })
           }
           className="hover:text-[#76546A]"
         >
           {product.categoryLabel}
-        </button>
+        </a>
         <span aria-hidden="true">/</span>
         <span className="text-[#30262B]">{product.name}</span>
-      </div>
+      </nav>
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
@@ -243,10 +262,14 @@ export function ProductDetailPage({
             {currentView.type === 'photo' && currentView.src ? (
               <ProductMedia
                 src={currentView.src}
-                alt={`${product.name} — ${currentView.label}`}
+                alt={`${product.name} — ${currentView.label} (${product.categoryLabel})`}
                 motif={product.motif}
                 colorHex={activeColor.hex}
                 accentHex={activeColor.accentHex}
+                loading="eager"
+                fetchPriority="high"
+                width={1200}
+                height={900}
                 className="h-full w-full"
               />
             ) : (
@@ -278,9 +301,11 @@ export function ProductDetailPage({
                   {view.type === 'photo' && view.src ? (
                     <ProductMedia
                       src={view.src}
-                      alt={view.label}
+                      alt={`${product.name} — ${view.label}`}
                       motif={product.motif}
                       colorHex={activeColor.hex}
+                      width={300}
+                      height={225}
                       className="h-full w-full"
                     />
                   ) : (
@@ -303,7 +328,20 @@ export function ProductDetailPage({
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-medium uppercase tracking-wider text-[#76546A]">
-                {product.collectionLabel} · {outOfStock ? 'Currently Sold Out' : 'Handmade to Order'}
+                <a
+                  href={`/collections/${encodeURIComponent(collectionSlug)}`}
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'all',
+                      collection: product.collection,
+                    })
+                  }
+                  className="hover:underline"
+                >
+                  {product.collectionLabel}
+                </a>{' '}
+                · {outOfStock ? 'Currently Sold Out' : 'Handmade to Order'}
               </p>
               <h1 className="mt-1.5 font-display text-3xl font-semibold text-[#30262B] sm:text-4xl">
                 {product.name}
@@ -515,7 +553,14 @@ export function ProductDetailPage({
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#76546A]" />
               <div>
                 <span className="font-semibold text-[#30262B]">Yarn &amp; Craft:</span>{' '}
-                {product.yarnMaterial}. {product.careInstructions}
+                {product.yarnMaterial}. {product.careInstructions}{' '}
+                <a
+                  href="/contact"
+                  onClick={(e) => handleLinkNav(e, { page: 'contact' })}
+                  className="font-medium text-[#76546A] hover:underline"
+                >
+                  Request custom sizing or colorway →
+                </a>
               </div>
             </div>
             {product.dimensions && (

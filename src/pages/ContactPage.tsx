@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import {
   CheckCircle2,
   Mail,
@@ -6,7 +6,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { STORE_CONFIG } from '../config/store';
-import type { WebsiteSettingsRecord } from '../types/shop';
+import type { PageRoute, WebsiteSettingsRecord } from '../types/shop';
 import {
   buildGeneralWhatsAppMessage,
   buildWhatsAppUrl,
@@ -16,6 +16,7 @@ import { InstagramIcon, WhatsAppIcon } from '../components/SocialIcons';
 
 interface ContactPageProps {
   settings?: WebsiteSettingsRecord | null;
+  onNavigate?: (route: PageRoute) => void;
 }
 
 interface ContactFormState {
@@ -37,8 +38,15 @@ interface CustomOrderFormState {
   instructions: string;
 }
 
-export function ContactPage({ settings }: ContactPageProps) {
+export function ContactPage({ settings, onNavigate }: ContactPageProps) {
   const [mode, setMode] = useState<'inquiry' | 'custom'>('custom');
+
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
+  };
 
   // General Inquiry state
   const [form, setForm] = useState<ContactFormState>({
@@ -146,6 +154,18 @@ export function ContactPage({ settings }: ContactPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
+      <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-[#5C4A54]">
+        <a
+          href="/"
+          onClick={(e) => handleLinkNav(e, { page: 'home' })}
+          className="hover:text-[#76546A]"
+        >
+          Home
+        </a>
+        <span aria-hidden="true">/</span>
+        <span className="font-medium text-[#30262B]">Contact</span>
+      </nav>
+
       <section className="mb-12 rounded-2xl border border-[#EBDCE1] bg-[#F5E6EA]/60 p-6 sm:p-8">
         <div className="max-w-2xl">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
@@ -636,6 +656,54 @@ export function ContactPage({ settings }: ContactPageProps) {
                 <p className="text-xs text-[#5C4A54]">
                   {studioLocation} ({settings?.estimatedDeliveryText || '3–5 days shipping after crafting'})
                 </p>
+              </div>
+            </div>
+
+            <div className="border-t border-[#F5E6EA] pt-3 text-xs text-[#5C4A54]">
+              <p className="font-semibold text-[#30262B]">Explore Popular Creations</p>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                <a
+                  href="/shop"
+                  onClick={(e) =>
+                    handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+                  }
+                  className="text-[#76546A] hover:underline"
+                >
+                  Shop All
+                </a>
+                <a
+                  href="/collections/crochet-bags"
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'all',
+                      collection: 'crochet-bags',
+                    })
+                  }
+                  className="text-[#76546A] hover:underline"
+                >
+                  Crochet Bags
+                </a>
+                <a
+                  href="/collections/crochet-sweaters"
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'sweaters',
+                      collection: 'all',
+                    })
+                  }
+                  className="text-[#76546A] hover:underline"
+                >
+                  Crochet Sweaters
+                </a>
+                <a
+                  href="/about"
+                  onClick={(e) => handleLinkNav(e, { page: 'about' })}
+                  className="text-[#76546A] hover:underline"
+                >
+                  About FIZAH.KNITS
+                </a>
               </div>
             </div>
           </div>

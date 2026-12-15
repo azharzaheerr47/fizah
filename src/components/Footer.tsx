@@ -1,5 +1,7 @@
+import type { MouseEvent } from 'react';
 import { STORE_CONFIG } from '../config/store';
 import type { CategoryRecord, PageRoute, WebsiteSettingsRecord } from '../types/shop';
+import { resolveCollectionSlugFromCategory } from '../utils/seo';
 import {
   buildGeneralWhatsAppMessage,
   buildWhatsAppUrl,
@@ -31,12 +33,21 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
 
   const popularCats = (categories || []).filter((c) => c.visible).slice(0, 4);
 
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
+  };
+
   return (
     <footer className="border-t border-[#EBDCE1] bg-[#F5E6EA] text-[#30262B]">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-4">
           <div className="md:col-span-1">
-            <BrandLogo showTagline />
+            <a href="/" onClick={(e) => handleLinkNav(e, { page: 'home' })}>
+              <BrandLogo showTagline />
+            </a>
             <p className="mt-4 text-sm leading-relaxed text-[#5C4A54]">
               Slow-made crochet accessories, heirloom cardigans, everlasting bouquets, and cozy keepsakes handcrafted with love.
             </p>
@@ -48,51 +59,70 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'shop', category: 'all', collection: 'all' })}
+                <a
+                  href="/shop"
+                  onClick={(e) =>
+                    handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+                  }
                   className="text-[#30262B] hover:text-[#76546A]"
                 >
                   Shop All Pieces
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate({ page: 'shop', category: 'all', collection: 'all', newOnly: true })
+                <a
+                  href="/collections"
+                  onClick={(e) => handleLinkNav(e, { page: 'collections' })}
+                  className="text-[#30262B] hover:text-[#76546A]"
+                >
+                  Crochet Collections
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/new"
+                  onClick={(e) =>
+                    handleLinkNav(e, {
+                      page: 'shop',
+                      category: 'all',
+                      collection: 'all',
+                      newOnly: true,
+                    })
                   }
                   className="text-[#30262B] hover:text-[#76546A]"
                 >
                   New Arrivals
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'about' })}
+                <a
+                  href="/about"
+                  onClick={(e) => handleLinkNav(e, { page: 'about' })}
                   className="text-[#30262B] hover:text-[#76546A]"
                 >
                   About Us
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'contact' })}
+                <a
+                  href="/contact"
+                  onClick={(e) => handleLinkNav(e, { page: 'contact' })}
                   className="text-[#30262B] hover:text-[#76546A]"
                 >
                   Contact &amp; Custom Orders
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({ page: 'admin', section: 'dashboard' })}
+                <a
+                  href="/admin"
+                  rel="nofollow"
+                  onClick={(e) =>
+                    handleLinkNav(e, { page: 'admin', section: 'dashboard' })
+                  }
                   className="font-medium text-[#76546A] hover:underline"
                 >
                   Admin Studio
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -103,42 +133,87 @@ export function Footer({ categories, settings, onNavigate }: FooterProps) {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               {popularCats.length > 0 ? (
-                popularCats.map((cat) => (
-                  <li key={cat.id}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate({ page: 'shop', category: cat.id, collection: 'all' })
-                      }
-                      className="text-[#30262B] hover:text-[#76546A]"
-                    >
-                      {cat.name}
-                    </button>
-                  </li>
-                ))
+                popularCats.map((cat) => {
+                  const colSlug = resolveCollectionSlugFromCategory(cat.id);
+                  return (
+                    <li key={cat.id}>
+                      <a
+                        href={`/collections/${encodeURIComponent(colSlug)}`}
+                        onClick={(e) =>
+                          handleLinkNav(e, {
+                            page: 'shop',
+                            category: cat.id,
+                            collection: 'all',
+                          })
+                        }
+                        className="text-[#30262B] hover:text-[#76546A]"
+                      >
+                        {cat.name}
+                      </a>
+                    </li>
+                  );
+                })
               ) : (
                 <>
                   <li>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate({ page: 'shop', category: 'bags', collection: 'all' })
+                    <a
+                      href="/collections/crochet-bags"
+                      onClick={(e) =>
+                        handleLinkNav(e, {
+                          page: 'shop',
+                          category: 'all',
+                          collection: 'crochet-bags',
+                        })
                       }
                       className="text-[#30262B] hover:text-[#76546A]"
                     >
                       Crochet Bags
-                    </button>
+                    </a>
                   </li>
                   <li>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate({ page: 'shop', category: 'flowers', collection: 'all' })
+                    <a
+                      href="/collections/crochet-flowers"
+                      onClick={(e) =>
+                        handleLinkNav(e, {
+                          page: 'shop',
+                          category: 'all',
+                          collection: 'crochet-flowers',
+                        })
                       }
                       className="text-[#30262B] hover:text-[#76546A]"
                     >
                       Crochet Flowers
-                    </button>
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/collections/crochet-sweaters"
+                      onClick={(e) =>
+                        handleLinkNav(e, {
+                          page: 'shop',
+                          category: 'sweaters',
+                          collection: 'all',
+                        })
+                      }
+                      className="text-[#30262B] hover:text-[#76546A]"
+                    >
+                      Crochet Sweaters
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/collections/crochet-gloves"
+                      onClick={(e) =>
+                        handleLinkNav(e, {
+                          page: 'shop',
+                          category: 'gloves',
+                          collection: 'all',
+                        })
+                      }
+                      className="text-[#30262B] hover:text-[#76546A]"
+                    >
+                      Crochet Gloves
+                    </a>
                   </li>
                 </>
               )}

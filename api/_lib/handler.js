@@ -1436,6 +1436,10 @@ var init_store2 = __esm({
 });
 
 // src/utils/shopLogic.ts
+function formatPKR(amount) {
+  const rounded = Math.max(0, Math.round(amount));
+  return `PKR ${rounded.toLocaleString("en-PK")}`;
+}
 function getEffectiveProductPrice(product) {
   if (typeof product.discountPrice === "number" && product.discountPrice > 0 && product.discountPrice < product.price) {
     return product.discountPrice;
@@ -1573,6 +1577,17 @@ function normalizeInstagramHandle(raw) {
   if (!trimmed) return STORE_CONFIG.instagramHandle;
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
 }
+function sanitizeExternalUrl(raw, fallback) {
+  if (!raw || !raw.trim()) return fallback;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+  }
+  return fallback;
+}
 var init_shopLogic = __esm({
   "src/utils/shopLogic.ts"() {
     init_store();
@@ -1585,9 +1600,9 @@ __export(sqliteStore_exports, {
   SqliteStore: () => SqliteStore
 });
 import crypto4 from "node:crypto";
-import fs from "node:fs";
+import fs2 from "node:fs";
 import { createRequire } from "node:module";
-import path from "node:path";
+import path2 from "node:path";
 function slugify2(input) {
   return input.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "crochet-item";
 }
@@ -1601,10 +1616,10 @@ var init_sqliteStore = __esm({
     SqliteStore = class {
       constructor(dbPath) {
         this.engine = "sqlite";
-        const defaultDir = process.env.VERCEL ? "/tmp" : path.resolve(process.cwd(), "data");
-        const resolvedPath = dbPath || process.env.SQLITE_DB_PATH?.trim() || path.join(defaultDir, "fizah_knits.db");
+        const defaultDir = process.env.VERCEL ? "/tmp" : path2.resolve(process.cwd(), "data");
+        const resolvedPath = dbPath || process.env.SQLITE_DB_PATH?.trim() || path2.join(defaultDir, "fizah_knits.db");
         if (resolvedPath !== ":memory:") {
-          fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+          fs2.mkdirSync(path2.dirname(resolvedPath), { recursive: true });
         }
         const require2 = createRequire(import.meta.url);
         const { DatabaseSync } = require2("node:sqlite");
@@ -5088,6 +5103,1300 @@ var MongoStore = class _MongoStore {
 
 // server/createApp.ts
 init_shopLogic();
+
+// server/seo.ts
+init_store();
+import fs from "node:fs";
+import path from "node:path";
+
+// src/utils/seo.ts
+init_store();
+init_products();
+init_shopLogic();
+var CANONICAL_COLLECTION_SLUGS = [
+  {
+    slug: "crochet-fashion",
+    title: "Crochet Fashion & Sweaters \u2014 Fizah Crochet Designs | FIZAH.KNITS",
+    h1: "Handmade Crochet Fashion & Sweaters",
+    description: "Shop handmade crochet sweaters, granny square cardigans, breezy crochet clothing, bucket hats, and soft seasonal layers from FIZAH.KNITS.",
+    intro: "Explore slow-crafted crochet fashion by Fizah Knits\u2014from heirloom granny square cardigans and oversized crochet sweaters to lightweight crochet clothing stitched to order in breathable yarn.",
+    keyword: "crochet sweaters",
+    filterType: "collection",
+    filterId: "crochet-fashion"
+  },
+  {
+    slug: "crochet-bags",
+    title: "Handmade Crochet Bags & Daisy Totes | FIZAH.KNITS",
+    h1: "Handmade Crochet Bags",
+    description: "Discover handmade crochet bags, daisy granny square totes, pastel shoulder bags, and coquette purses crafted by FIZAH.KNITS with nationwide delivery.",
+    intro: "Carry everyday essentials in handcrafted crochet bags made stitch by stitch with 100% combed cotton yarn, cotton linings, and custom pastel palettes at the Fizah store.",
+    keyword: "handmade crochet products",
+    filterType: "collection",
+    filterId: "crochet-bags"
+  },
+  {
+    slug: "crochet-accessories",
+    title: "Handmade Crochet Accessories, Gloves & Bows | FIZAH.KNITS",
+    h1: "Handmade Crochet Accessories & Gloves",
+    description: "Browse handmade crochet accessories including scalloped crochet gloves, coquette hair bows, scrunchies, flower clips, and dainty charms from FIZAH.KNITS.",
+    intro: "Thoughtful finishing touches handmade with love\u2014including fingerless crochet gloves, dainty coquette hair bows, headbands, and floral clips designed in small studio batches.",
+    keyword: "handmade crochet accessories",
+    filterType: "collection",
+    filterId: "crochet-accessories"
+  },
+  {
+    slug: "crochet-flowers",
+    title: "Everlasting Handmade Crochet Flowers & Bouquets | FIZAH.KNITS",
+    h1: "Everlasting Crochet Flowers & Bouquets",
+    description: "Gift everlasting handmade crochet flowers, pastel tulip bouquets, crocheted roses, and sunflowers from FIZAH.KNITS\u2014keepsake blooms that never wilt.",
+    intro: "Hand-sculpted crochet flowers and ribbon-wrapped bouquets crafted for birthdays, anniversaries, and bedside styling\u2014everlasting Fizah crochet designs made to keep.",
+    keyword: "Fizah crochet designs",
+    filterType: "collection",
+    filterId: "crochet-flowers"
+  },
+  {
+    slug: "crochet-plushies",
+    title: "Handmade Crochet Plushies & Amigurumi Gifts | FIZAH.KNITS",
+    h1: "Handmade Crochet Plushies & Amigurumi",
+    description: "Adopt cozy handmade crochet plushies, amigurumi teddy bears, floppy bunnies, and pastel keepsakes stitched softly by FIZAH.KNITS.",
+    intro: "Soft, huggable handmade crochet plushies crafted individually with child-safe details and gentle pastel yarns\u2014ready for gifting across Pakistan.",
+    keyword: "handmade crochet products",
+    filterType: "collection",
+    filterId: "crochet-plushies"
+  },
+  {
+    slug: "crochet-home-decor",
+    title: "Handmade Crochet Home Decor & Cushions | FIZAH.KNITS",
+    h1: "Handmade Crochet Home Decor",
+    description: "Warm up your space with handmade crochet home decor, pastel cushion covers, scalloped coasters, plant pot wraps, and cozy throws from FIZAH.KNITS.",
+    intro: "Bring artisan texture to sunlit corners with Fizah Knits crochet home decor\u2014hand-joined floral cushions, scalloped table coasters, and soft textured throws.",
+    keyword: "Fizah Knits crochet",
+    filterType: "collection",
+    filterId: "crochet-home-decor"
+  },
+  {
+    slug: "crochet-clothing",
+    title: "Handmade Crochet Clothing, Halter Tops & Skirts | FIZAH.KNITS",
+    h1: "Handmade Crochet Clothing",
+    description: "Shop breathable handmade crochet clothing including floral halter tops, delicate shrugs, and cottagecore skirts stitched to order by FIZAH.KNITS.",
+    intro: "Airy, made-to-order crochet clothing crafted from soft combed cotton yarn\u2014customizable in your preferred sizing and pastel palette.",
+    keyword: "crochet clothing",
+    filterType: "category",
+    filterId: "clothing"
+  },
+  {
+    slug: "crochet-sweaters",
+    title: "Handmade Crochet Sweaters & Granny Cardigans | FIZAH.KNITS",
+    h1: "Handmade Crochet Sweaters & Cardigans",
+    description: "Cozy handmade crochet sweaters and lavender granny square cardigans crafted one motif at a time by FIZAH.KNITS.",
+    intro: "Heirloom crochet sweaters and relaxed-fit granny square cardigans blocked and joined by hand for effortless warmth and soft drape.",
+    keyword: "crochet sweaters",
+    filterType: "category",
+    filterId: "sweaters"
+  },
+  {
+    slug: "crochet-gloves",
+    title: "Handmade Crochet Gloves & Scalloped Wristlets | FIZAH.KNITS",
+    h1: "Handmade Crochet Gloves",
+    description: "Keep warm with handmade scalloped fingerless crochet gloves and cozy wristlets crafted in pastel yarns at FIZAH.KNITS.",
+    intro: "Lightweight, soft-edged crochet gloves designed for chilly study mornings, typing, and layering with pastel cardigans.",
+    keyword: "crochet gloves",
+    filterType: "category",
+    filterId: "gloves"
+  }
+];
+var CATEGORY_TO_COLLECTION_SLUG = {
+  bags: "crochet-bags",
+  flowers: "crochet-flowers",
+  clothing: "crochet-clothing",
+  sweaters: "crochet-sweaters",
+  gloves: "crochet-gloves",
+  accessories: "crochet-accessories",
+  plushies: "crochet-plushies",
+  "home-decor": "crochet-home-decor"
+};
+function resolveCollectionSlugFromCategory(categoryId) {
+  const clean = categoryId.trim().toLowerCase();
+  if (CATEGORY_TO_COLLECTION_SLUG[clean]) {
+    return CATEGORY_TO_COLLECTION_SLUG[clean];
+  }
+  const bySlug = CANONICAL_COLLECTION_SLUGS.find(
+    (entry) => entry.slug === clean || entry.filterId === clean
+  );
+  if (bySlug) return bySlug.slug;
+  return clean.startsWith("crochet-") ? clean : `crochet-${clean}`;
+}
+function findCollectionLandingMeta(slugOrId, categories, collections) {
+  const clean = slugOrId.trim().toLowerCase();
+  const staticMatch = CANONICAL_COLLECTION_SLUGS.find((c) => c.slug === clean);
+  if (staticMatch) {
+    const dbCol = (collections || []).find(
+      (col) => col.id.toLowerCase() === staticMatch.filterId || col.slug.toLowerCase() === clean
+    );
+    if (dbCol && staticMatch.filterType === "collection") {
+      return {
+        ...staticMatch,
+        h1: dbCol.name || staticMatch.h1,
+        intro: dbCol.description || staticMatch.intro
+      };
+    }
+    const dbCat = (categories || []).find(
+      (cat) => cat.id.toLowerCase() === staticMatch.filterId || cat.slug.toLowerCase() === clean
+    );
+    if (dbCat && staticMatch.filterType === "category") {
+      return {
+        ...staticMatch,
+        h1: dbCat.name || staticMatch.h1,
+        intro: dbCat.description || dbCat.subtitle || staticMatch.intro
+      };
+    }
+    return staticMatch;
+  }
+  const dynamicCol = (collections || []).find(
+    (c) => c.visible !== false && (c.slug.toLowerCase() === clean || c.id.toLowerCase() === clean)
+  );
+  if (dynamicCol) {
+    return {
+      slug: dynamicCol.slug || dynamicCol.id,
+      title: `${dynamicCol.name} \u2014 Handmade Crochet | FIZAH.KNITS`,
+      h1: dynamicCol.name,
+      description: truncateMetaDescription(
+        dynamicCol.description || `Explore ${dynamicCol.name} handcrafted to order at FIZAH.KNITS with nationwide delivery across Pakistan.`,
+        158
+      ),
+      intro: dynamicCol.description || `Explore ${dynamicCol.name} stitched with love at FIZAH.KNITS.`,
+      keyword: dynamicCol.name.toLowerCase(),
+      filterType: "collection",
+      filterId: dynamicCol.id
+    };
+  }
+  const dynamicCat = (categories || []).find(
+    (c) => c.visible !== false && (c.slug.toLowerCase() === clean || c.id.toLowerCase() === clean || resolveCollectionSlugFromCategory(c.id) === clean)
+  );
+  if (dynamicCat) {
+    const canonicalSlug = resolveCollectionSlugFromCategory(dynamicCat.id);
+    return {
+      slug: canonicalSlug,
+      title: `${dynamicCat.name} \u2014 Handmade Crochet | FIZAH.KNITS`,
+      h1: dynamicCat.name,
+      description: truncateMetaDescription(
+        dynamicCat.description || dynamicCat.subtitle || `Shop ${dynamicCat.name} handcrafted individually to order at FIZAH.KNITS.`,
+        158
+      ),
+      intro: dynamicCat.description || dynamicCat.subtitle,
+      keyword: dynamicCat.name.toLowerCase(),
+      filterType: "category",
+      filterId: dynamicCat.id
+    };
+  }
+  const fallbackCol = TRENDING_COLLECTIONS.find((c) => c.id === clean);
+  if (fallbackCol) {
+    return {
+      slug: fallbackCol.id,
+      title: `${fallbackCol.name} | FIZAH.KNITS`,
+      h1: fallbackCol.name,
+      description: truncateMetaDescription(fallbackCol.description, 158),
+      intro: fallbackCol.description,
+      keyword: fallbackCol.name.toLowerCase(),
+      filterType: "collection",
+      filterId: fallbackCol.id
+    };
+  }
+  const fallbackCat = FEATURED_CATEGORIES.find(
+    (c) => c.id === clean || resolveCollectionSlugFromCategory(c.id) === clean
+  );
+  if (fallbackCat) {
+    return {
+      slug: resolveCollectionSlugFromCategory(fallbackCat.id),
+      title: `${fallbackCat.name} | FIZAH.KNITS`,
+      h1: fallbackCat.name,
+      description: truncateMetaDescription(fallbackCat.subtitle, 158),
+      intro: fallbackCat.subtitle,
+      keyword: fallbackCat.name.toLowerCase(),
+      filterType: "category",
+      filterId: fallbackCat.id
+    };
+  }
+  return null;
+}
+function normalizeCanonicalOrigin(rawOrigin) {
+  const fallback = "https://fizahknits.com";
+  const candidate = (rawOrigin || "").trim().replace(/\/+$/, "");
+  if (!candidate) return fallback;
+  const withScheme = /^https?:\/\//i.test(candidate) ? candidate : /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(candidate) ? `http://${candidate}` : `https://${candidate}`;
+  try {
+    const parsed = new URL(withScheme);
+    const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (!isLocal && parsed.protocol === "http:") {
+      parsed.protocol = "https:";
+    }
+    return parsed.origin;
+  } catch {
+    return fallback;
+  }
+}
+function toAbsoluteAssetUrl(origin, assetPath) {
+  const cleanOrigin = normalizeCanonicalOrigin(origin);
+  const raw = (assetPath || "").trim();
+  if (!raw) return `${cleanOrigin}${HERO_IMAGE}`;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${cleanOrigin}${raw.startsWith("/") ? "" : "/"}${raw}`;
+}
+function truncateMetaDescription(text, maxLen = 158) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  return `${(lastSpace > 80 ? slice.slice(0, lastSpace) : slice).trim()}\u2026`;
+}
+function buildOrganizationJsonLd(origin, settings) {
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
+  const igUrl = sanitizeExternalUrl(
+    settings?.instagramUrl,
+    STORE_CONFIG.instagramUrl
+  );
+  const waNumber = settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
+  const email = settings?.contactEmail || STORE_CONFIG.studioEmail;
+  const sameAs = [igUrl];
+  if (waNumber) {
+    sameAs.push(`https://wa.me/${waNumber.replace(/[^\d]/g, "")}`);
+  }
+  if (settings?.facebookUrl && /^https?:\/\//i.test(settings.facebookUrl)) {
+    try {
+      const fbUrl = new URL(settings.facebookUrl);
+      if (fbUrl.pathname && fbUrl.pathname !== "/") {
+        sameAs.push(fbUrl.toString());
+      }
+    } catch {
+    }
+  }
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${origin}/#organization`,
+    name: brandName,
+    alternateName: ["Fizah Knits", "Fizah Store", "FIZAH.KNITS"],
+    url: `${origin}/`,
+    logo: toAbsoluteAssetUrl(origin, settings?.logoUrl || "/icon-512.png"),
+    email,
+    sameAs,
+    contactPoint: [
+      {
+        "@type": "ContactPoint",
+        contactType: "customer service",
+        telephone: `+${waNumber.replace(/[^\d]/g, "")}`,
+        email,
+        availableLanguage: ["English", "Urdu"]
+      }
+    ]
+  };
+}
+function buildWebSiteJsonLd(origin, settings) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${origin}/#website`,
+    name: settings?.brandName || STORE_CONFIG.brandName,
+    alternateName: "Fizah Knits",
+    url: `${origin}/`,
+    publisher: {
+      "@id": `${origin}/#organization`
+    },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${origin}/shop?q={search_term_string}`
+      },
+      "query-input": "required name=search_term_string"
+    }
+  };
+}
+function buildBreadcrumbJsonLd(items) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: item.url
+    }))
+  };
+}
+function buildProductJsonLd(origin, product, productReviews = []) {
+  const effectivePrice = getEffectiveProductPrice(product);
+  const outOfStock = product.inStock === false || typeof product.stockQty === "number" && product.stockQty <= 0;
+  const productUrl = `${origin}/product/${encodeURIComponent(
+    product.slug || product.id
+  )}`;
+  const images = [];
+  if (product.primaryImage) {
+    images.push(toAbsoluteAssetUrl(origin, product.primaryImage));
+  }
+  if (product.secondaryLifestyleImage) {
+    const sec = toAbsoluteAssetUrl(origin, product.secondaryLifestyleImage);
+    if (!images.includes(sec)) images.push(sec);
+  }
+  if (Array.isArray(product.galleryImages)) {
+    for (const img of product.galleryImages) {
+      if (img?.url) {
+        const abs = toAbsoluteAssetUrl(origin, img.url);
+        if (!images.includes(abs)) images.push(abs);
+      }
+    }
+  }
+  if (images.length === 0) {
+    images.push(toAbsoluteAssetUrl(origin, HERO_IMAGE));
+  }
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${productUrl}#product`,
+    name: product.name,
+    description: product.description || product.shortDescription,
+    sku: product.sku || product.id,
+    image: images,
+    category: product.categoryLabel,
+    material: product.yarnMaterial,
+    brand: {
+      "@type": "Brand",
+      name: "FIZAH.KNITS"
+    },
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      priceCurrency: "PKR",
+      price: String(Math.round(effectivePrice)),
+      availability: outOfStock ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+      itemCondition: "https://schema.org/NewCondition",
+      seller: {
+        "@type": "Organization",
+        name: "FIZAH.KNITS"
+      }
+    }
+  };
+  const approved = productReviews.filter((r) => r.status === "APPROVED");
+  if (approved.length > 0) {
+    const avg = approved.reduce((sum, r) => sum + Number(r.rating || 0), 0) / approved.length;
+    schema.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: Number(avg.toFixed(1)),
+      reviewCount: approved.length,
+      bestRating: 5,
+      worstRating: 1
+    };
+    schema.review = approved.slice(0, 5).map((r) => ({
+      "@type": "Review",
+      author: {
+        "@type": "Person",
+        name: r.customerName
+      },
+      datePublished: r.createdAt ? new Date(r.createdAt).toISOString().split("T")[0] : void 0,
+      reviewBody: r.comment,
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: r.rating,
+        bestRating: 5,
+        worstRating: 1
+      }
+    }));
+  }
+  return schema;
+}
+function buildSeoDescriptor({
+  origin,
+  route,
+  products = [],
+  categories = [],
+  collections = [],
+  settings = null,
+  productReviews = [],
+  hasNonIndexableQuery = false
+}) {
+  const cleanOrigin = normalizeCanonicalOrigin(origin);
+  const brandName = settings?.brandName || STORE_CONFIG.brandName;
+  const heroImage = toAbsoluteAssetUrl(
+    cleanOrigin,
+    settings?.homepageContent?.heroImage || HERO_IMAGE
+  );
+  const orgSchema = buildOrganizationJsonLd(cleanOrigin, settings);
+  const websiteSchema = buildWebSiteJsonLd(cleanOrigin, settings);
+  if (route.page === "home") {
+    const title = `${brandName} \u2014 Handmade Crochet Boutique | Fizah Knits`;
+    const description = truncateMetaDescription(
+      "Welcome to FIZAH.KNITS (Fizah Knits)\u2014our handmade crochet boutique for daisy crochet bags, crochet sweaters, everlasting flowers, crochet gloves, plushies, and custom crochet products.",
+      158
+    );
+    return {
+      title,
+      description,
+      canonicalUrl: `${cleanOrigin}/`,
+      robots: "index, follow",
+      ogType: "website",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: heroImage,
+      ogUrl: `${cleanOrigin}/`,
+      jsonLd: [orgSchema, websiteSchema],
+      statusCode: 200
+    };
+  }
+  if (route.page === "collections") {
+    const title = `Crochet Collections & Designs | ${brandName}`;
+    const description = truncateMetaDescription(
+      "Browse curated Fizah crochet designs across handmade crochet bags, crochet sweaters, crochet clothing, crochet accessories, crochet flowers, plushies, and home decor.",
+      158
+    );
+    const canonicalUrl = `${cleanOrigin}/collections`;
+    return {
+      title,
+      description,
+      canonicalUrl,
+      robots: "index, follow",
+      ogType: "website",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [
+        orgSchema,
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: "FIZAH.KNITS Handmade Crochet Collections",
+          url: canonicalUrl,
+          description
+        },
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: `${cleanOrigin}/` },
+          { name: "Collections", url: canonicalUrl }
+        ])
+      ],
+      statusCode: 200
+    };
+  }
+  if (route.page === "shop") {
+    if (route.wishlistOnly) {
+      const canonicalUrl2 = `${cleanOrigin}/shop`;
+      return {
+        title: `Saved Wishlist | ${brandName}`,
+        description: "View your saved handmade crochet pieces at FIZAH.KNITS.",
+        canonicalUrl: canonicalUrl2,
+        robots: "noindex, nofollow",
+        ogType: "website",
+        ogTitle: `Saved Wishlist | ${brandName}`,
+        ogDescription: "Your saved handmade crochet favorites.",
+        ogImage: heroImage,
+        ogUrl: canonicalUrl2,
+        jsonLd: [orgSchema],
+        statusCode: 200
+      };
+    }
+    if (route.newOnly) {
+      const canonicalUrl2 = `${cleanOrigin}/new`;
+      const title2 = `New Arrivals \u2014 Latest Fizah Crochet Designs | ${brandName}`;
+      const description2 = truncateMetaDescription(
+        "Shop the newest Fizah crochet designs stitched in small batches\u2014fresh crochet bags, coquette hair bows, pastel bouquets, and seasonal knits.",
+        158
+      );
+      return {
+        title: title2,
+        description: description2,
+        canonicalUrl: canonicalUrl2,
+        robots: hasNonIndexableQuery ? "noindex, nofollow" : "index, follow",
+        ogType: "website",
+        ogTitle: title2,
+        ogDescription: description2,
+        ogImage: heroImage,
+        ogUrl: canonicalUrl2,
+        jsonLd: [
+          orgSchema,
+          buildBreadcrumbJsonLd([
+            { name: "Home", url: `${cleanOrigin}/` },
+            { name: "Shop", url: `${cleanOrigin}/shop` },
+            { name: "New Arrivals", url: canonicalUrl2 }
+          ])
+        ],
+        statusCode: 200
+      };
+    }
+    const activeSlug = route.collection && route.collection !== "all" ? route.collection : route.category && route.category !== "all" ? resolveCollectionSlugFromCategory(route.category) : "";
+    if (activeSlug) {
+      const meta = findCollectionLandingMeta(activeSlug, categories, collections);
+      if (meta) {
+        const canonicalUrl2 = `${cleanOrigin}/collections/${encodeURIComponent(
+          meta.slug
+        )}`;
+        const filtered = products.filter(
+          (p) => p.published !== false && (meta.filterType === "collection" ? p.collection === meta.filterId : p.category === meta.filterId)
+        );
+        const firstImage = filtered.find((p) => p.primaryImage)?.primaryImage;
+        return {
+          title: meta.title,
+          description: truncateMetaDescription(meta.description, 158),
+          canonicalUrl: canonicalUrl2,
+          robots: hasNonIndexableQuery ? "noindex, nofollow" : "index, follow",
+          ogType: "website",
+          ogTitle: meta.title,
+          ogDescription: truncateMetaDescription(meta.description, 158),
+          ogImage: toAbsoluteAssetUrl(cleanOrigin, firstImage || heroImage),
+          ogUrl: canonicalUrl2,
+          jsonLd: [
+            orgSchema,
+            {
+              "@context": "https://schema.org",
+              "@type": "CollectionPage",
+              name: meta.h1,
+              url: canonicalUrl2,
+              description: meta.description
+            },
+            buildBreadcrumbJsonLd([
+              { name: "Home", url: `${cleanOrigin}/` },
+              { name: "Collections", url: `${cleanOrigin}/collections` },
+              { name: meta.h1, url: canonicalUrl2 }
+            ])
+          ],
+          statusCode: 200
+        };
+      }
+    }
+    const canonicalUrl = `${cleanOrigin}/shop`;
+    const title = `Shop Handmade Crochet Products | Fizah Store \u2014 ${brandName}`;
+    const description = truncateMetaDescription(
+      "Shop the official Fizah store for handmade crochet products: crochet bags, crochet clothing, crochet sweaters, crochet gloves, everlasting flowers, plushies, and custom crochet gifts.",
+      158
+    );
+    return {
+      title,
+      description,
+      canonicalUrl,
+      robots: hasNonIndexableQuery ? "noindex, nofollow" : "index, follow",
+      ogType: "website",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [
+        orgSchema,
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: "Shop All Handmade Crochet Products",
+          url: canonicalUrl,
+          description
+        },
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: `${cleanOrigin}/` },
+          { name: "Shop", url: canonicalUrl }
+        ])
+      ],
+      statusCode: 200
+    };
+  }
+  if (route.page === "product") {
+    const product = products.find(
+      (p) => p.published !== false && (p.slug === route.productId || p.id === route.productId)
+    );
+    if (!product) {
+      return {
+        title: `Product Not Found | ${brandName}`,
+        description: "This crochet design could not be found. Browse our full handmade crochet catalogue at FIZAH.KNITS.",
+        canonicalUrl: `${cleanOrigin}/shop`,
+        robots: "noindex, nofollow",
+        ogType: "website",
+        ogTitle: `Product Not Found | ${brandName}`,
+        ogDescription: "Browse all handmade crochet creations at FIZAH.KNITS.",
+        ogImage: heroImage,
+        ogUrl: `${cleanOrigin}/shop`,
+        jsonLd: [orgSchema],
+        statusCode: 404
+      };
+    }
+    const slug = product.slug || product.id;
+    const canonicalUrl = `${cleanOrigin}/product/${encodeURIComponent(slug)}`;
+    const effectivePrice = getEffectiveProductPrice(product);
+    const outOfStock = product.inStock === false || typeof product.stockQty === "number" && product.stockQty <= 0;
+    const collectionSlug = product.collection || resolveCollectionSlugFromCategory(product.category);
+    const title = `${product.name} \u2014 Handmade ${product.categoryLabel} | ${brandName}`;
+    const description = truncateMetaDescription(
+      `${product.shortDescription} Crafted in ${product.yarnMaterial}. PKR ${Math.round(effectivePrice).toLocaleString("en-PK")} at FIZAH.KNITS.`,
+      158
+    );
+    return {
+      title,
+      description,
+      canonicalUrl,
+      robots: "index, follow",
+      ogType: "product",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: toAbsoluteAssetUrl(cleanOrigin, product.primaryImage || heroImage),
+      ogUrl: canonicalUrl,
+      priceAmount: String(Math.round(effectivePrice)),
+      priceCurrency: "PKR",
+      availability: outOfStock ? "out of stock" : "in stock",
+      jsonLd: [
+        orgSchema,
+        buildProductJsonLd(cleanOrigin, product, productReviews),
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: `${cleanOrigin}/` },
+          { name: "Shop", url: `${cleanOrigin}/shop` },
+          {
+            name: product.collectionLabel || product.categoryLabel,
+            url: `${cleanOrigin}/collections/${encodeURIComponent(collectionSlug)}`
+          },
+          { name: product.name, url: canonicalUrl }
+        ])
+      ],
+      statusCode: 200
+    };
+  }
+  if (route.page === "about") {
+    const canonicalUrl = `${cleanOrigin}/about`;
+    const title = `About ${brandName} \u2014 Fizah Knits Craft Story & Handmade Process`;
+    const description = truncateMetaDescription(
+      "Discover the story of Fizah Knits. Every bag, crochet sweater, bouquet, and accessory is looped stitch by stitch by hand in curated pastel yarns.",
+      158
+    );
+    return {
+      title,
+      description,
+      canonicalUrl,
+      robots: "index, follow",
+      ogType: "website",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [
+        orgSchema,
+        {
+          "@context": "https://schema.org",
+          "@type": "AboutPage",
+          name: `About ${brandName}`,
+          url: canonicalUrl,
+          description
+        },
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: `${cleanOrigin}/` },
+          { name: "About Us", url: canonicalUrl }
+        ])
+      ],
+      statusCode: 200
+    };
+  }
+  if (route.page === "contact") {
+    const canonicalUrl = `${cleanOrigin}/contact`;
+    const title = `Contact ${brandName} \u2014 Custom Crochet Orders & Store Support`;
+    const description = truncateMetaDescription(
+      "Contact the Fizah store on WhatsApp (03275443502) or Instagram (@fizah.knits) for custom crochet products, bespoke colorways, sizing, and order support.",
+      158
+    );
+    return {
+      title,
+      description,
+      canonicalUrl,
+      robots: "index, follow",
+      ogType: "website",
+      ogTitle: title,
+      ogDescription: description,
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [
+        orgSchema,
+        {
+          "@context": "https://schema.org",
+          "@type": "ContactPage",
+          name: `Contact ${brandName}`,
+          url: canonicalUrl,
+          description
+        },
+        buildBreadcrumbJsonLd([
+          { name: "Home", url: `${cleanOrigin}/` },
+          { name: "Contact Us", url: canonicalUrl }
+        ])
+      ],
+      statusCode: 200
+    };
+  }
+  if (route.page === "checkout") {
+    const canonicalUrl = `${cleanOrigin}/checkout`;
+    return {
+      title: `Checkout | ${brandName}`,
+      description: "Complete your handmade crochet order with FIZAH.KNITS.",
+      canonicalUrl,
+      robots: "noindex, nofollow",
+      ogType: "website",
+      ogTitle: `Checkout | ${brandName}`,
+      ogDescription: "Complete your handmade crochet order.",
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [],
+      statusCode: 200
+    };
+  }
+  if (route.page === "admin") {
+    const canonicalUrl = `${cleanOrigin}/admin`;
+    return {
+      title: `Studio Admin | ${brandName}`,
+      description: "Private FIZAH.KNITS store administration panel.",
+      canonicalUrl,
+      robots: "noindex, nofollow",
+      ogType: "website",
+      ogTitle: `Studio Admin | ${brandName}`,
+      ogDescription: "Private FIZAH.KNITS administration.",
+      ogImage: heroImage,
+      ogUrl: canonicalUrl,
+      jsonLd: [],
+      statusCode: 200
+    };
+  }
+  return {
+    title: `Page Not Found | ${brandName}`,
+    description: "The page you are looking for could not be found. Explore handmade crochet bags, sweaters, flowers, and accessories at FIZAH.KNITS.",
+    canonicalUrl: `${cleanOrigin}/`,
+    robots: "noindex, nofollow",
+    ogType: "website",
+    ogTitle: `Page Not Found | ${brandName}`,
+    ogDescription: "Explore handmade crochet creations at FIZAH.KNITS.",
+    ogImage: heroImage,
+    ogUrl: `${cleanOrigin}/`,
+    jsonLd: [orgSchema],
+    statusCode: 404
+  };
+}
+
+// server/seo.ts
+init_shopLogic();
+function escapeHtml(raw) {
+  return raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeXml(raw) {
+  return raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function resolveRequestOrigin(req) {
+  const explicit = process.env.SITE_URL?.trim() || process.env.CANONICAL_DOMAIN?.trim() || "";
+  if (explicit) {
+    return normalizeCanonicalOrigin(explicit);
+  }
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || req.get("host") || "";
+  const lowerHost = host.toLowerCase();
+  const isCustomOrLocalHost = Boolean(lowerHost) && !lowerHost.endsWith(".vercel.app");
+  if (isCustomOrLocalHost) {
+    const forwardedProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const proto = forwardedProto || req.protocol || "http";
+    return normalizeCanonicalOrigin(`${proto}://${host}`);
+  }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}` : "";
+  if (vercelProd) {
+    return normalizeCanonicalOrigin(vercelProd);
+  }
+  if (host) {
+    return normalizeCanonicalOrigin(`https://${host}`);
+  }
+  if (process.env.APP_URL && process.env.APP_URL !== "MY_APP_URL" && /^https?:\/\//i.test(process.env.APP_URL.trim())) {
+    return normalizeCanonicalOrigin(process.env.APP_URL.trim());
+  }
+  return normalizeCanonicalOrigin("http://localhost:3000");
+}
+function getCanonicalRedirectUrl(req) {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const pathname = req.path;
+  if (pathname.startsWith("/api") || pathname.startsWith("/assets") || pathname.startsWith("/src/") || pathname === "/sitemap.xml" || pathname === "/robots.txt") {
+    return null;
+  }
+  const origin = resolveRequestOrigin(req);
+  const canonicalHost = process.env.CANONICAL_HOST?.trim().toLowerCase() || "";
+  const forwardedHost = (req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim().toLowerCase();
+  const isLocal = forwardedHost.startsWith("localhost") || forwardedHost.startsWith("127.0.0.1") || !forwardedHost;
+  const isVercelPreview = forwardedHost.endsWith(".vercel.app");
+  let targetHostOrigin = origin;
+  let hostRedirectNeeded = false;
+  if (canonicalHost && !isLocal && !isVercelPreview && forwardedHost && forwardedHost !== canonicalHost) {
+    targetHostOrigin = normalizeCanonicalOrigin(`https://${canonicalHost}`);
+    hostRedirectNeeded = true;
+  }
+  let nextPath = pathname;
+  let pathRedirectNeeded = false;
+  if (nextPath.length > 1 && nextPath.endsWith("/")) {
+    nextPath = nextPath.replace(/\/+$/, "") || "/";
+    pathRedirectNeeded = true;
+  }
+  const lower = nextPath.toLowerCase();
+  if (lower === "/home" || lower === "/index.html") {
+    nextPath = "/";
+    pathRedirectNeeded = true;
+  } else if (lower.startsWith("/products/")) {
+    const slug = nextPath.slice("/products/".length);
+    if (slug) {
+      nextPath = `/product/${slug}`;
+      pathRedirectNeeded = true;
+    }
+  } else if (lower.startsWith("/collections/")) {
+    const rawSlug = decodeURIComponent(nextPath.slice("/collections/".length)).toLowerCase();
+    const mapped = CATEGORY_TO_COLLECTION_SLUG[rawSlug];
+    if (mapped && mapped !== rawSlug) {
+      nextPath = `/collections/${mapped}`;
+      pathRedirectNeeded = true;
+    }
+  } else if (lower === "/shop" && typeof req.query.category === "string" && req.query.category.trim()) {
+    const slug = resolveCollectionSlugFromCategory(req.query.category);
+    return `${origin}/collections/${encodeURIComponent(slug)}`;
+  }
+  if (!hostRedirectNeeded && !pathRedirectNeeded) {
+    return null;
+  }
+  const queryIndex = req.originalUrl.indexOf("?");
+  const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : "";
+  return `${hostRedirectNeeded ? targetHostOrigin : origin}${nextPath}${qs}`;
+}
+function parseServerPageRoute(rawPathname, query) {
+  const cleanPath = rawPathname.replace(/\/+$/, "") || "/";
+  const lower = cleanPath.toLowerCase();
+  const hasQueryFilter = Boolean(typeof query.q === "string" && query.q.trim()) || Boolean(typeof query.wishlist === "string" && query.wishlist.trim()) || Boolean(typeof query.sort === "string" && query.sort.trim());
+  if (lower === "/") {
+    return { route: { page: "home" }, hasNonIndexableQuery: false };
+  }
+  if (lower === "/shop") {
+    const wishlistOnly = query.wishlist === "1" || query.wishlist === "true";
+    return {
+      route: { page: "shop", category: "all", collection: "all", wishlistOnly },
+      hasNonIndexableQuery: hasQueryFilter || wishlistOnly
+    };
+  }
+  if (lower === "/new") {
+    return {
+      route: { page: "shop", category: "all", collection: "all", newOnly: true },
+      hasNonIndexableQuery: hasQueryFilter
+    };
+  }
+  if (lower === "/collections") {
+    return { route: { page: "collections" }, hasNonIndexableQuery: hasQueryFilter };
+  }
+  if (lower.startsWith("/collections/")) {
+    const slug = decodeURIComponent(cleanPath.slice("/collections/".length)).toLowerCase();
+    const meta = findCollectionLandingMeta(slug);
+    if (meta) {
+      return {
+        route: {
+          page: "shop",
+          category: meta.filterType === "category" ? meta.filterId : "all",
+          collection: meta.filterType === "collection" ? meta.filterId : "all"
+        },
+        hasNonIndexableQuery: hasQueryFilter
+      };
+    }
+    return {
+      route: {
+        page: "shop",
+        category: "all",
+        collection: slug
+      },
+      hasNonIndexableQuery: hasQueryFilter
+    };
+  }
+  if (lower.startsWith("/product/")) {
+    const slug = decodeURIComponent(cleanPath.slice("/product/".length));
+    if (slug) {
+      return { route: { page: "product", productId: slug }, hasNonIndexableQuery: false };
+    }
+  }
+  if (lower === "/about") {
+    return { route: { page: "about" }, hasNonIndexableQuery: false };
+  }
+  if (lower === "/contact") {
+    return { route: { page: "contact" }, hasNonIndexableQuery: false };
+  }
+  if (lower === "/checkout") {
+    return { route: { page: "checkout" }, hasNonIndexableQuery: true };
+  }
+  if (lower === "/admin" || lower.startsWith("/admin/")) {
+    const sub = lower.startsWith("/admin/") ? lower.slice("/admin/".length) : "dashboard";
+    return {
+      route: { page: "admin", section: sub },
+      hasNonIndexableQuery: true
+    };
+  }
+  return {
+    route: { page: "not-found", attemptedPath: cleanPath },
+    hasNonIndexableQuery: true
+  };
+}
+function generateRobotsTxt(origin) {
+  const cleanOrigin = normalizeCanonicalOrigin(origin);
+  return [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /admin/",
+    "Disallow: /admin",
+    "Disallow: /api/",
+    "Disallow: /checkout",
+    "",
+    `Sitemap: ${cleanOrigin}/sitemap.xml`,
+    ""
+  ].join("\n");
+}
+async function generateSitemapXml(origin, store) {
+  const cleanOrigin = normalizeCanonicalOrigin(origin);
+  const [products, categories, collections] = await Promise.all([
+    store.listProducts(false),
+    store.listCategories(false),
+    store.listCollections(false)
+  ]);
+  const publishedProducts = products.filter((p) => p.published !== false);
+  const seenLocs = /* @__PURE__ */ new Set();
+  const entries = [];
+  const pushEntry = (entry) => {
+    if (seenLocs.has(entry.loc)) return;
+    seenLocs.add(entry.loc);
+    entries.push(entry);
+  };
+  pushEntry({ loc: `${cleanOrigin}/`, changefreq: "weekly", priority: "1.0" });
+  pushEntry({ loc: `${cleanOrigin}/shop`, changefreq: "daily", priority: "0.9" });
+  pushEntry({ loc: `${cleanOrigin}/collections`, changefreq: "weekly", priority: "0.9" });
+  if (publishedProducts.some((p) => p.isNewArrival)) {
+    pushEntry({ loc: `${cleanOrigin}/new`, changefreq: "weekly", priority: "0.8" });
+  }
+  pushEntry({ loc: `${cleanOrigin}/about`, changefreq: "monthly", priority: "0.7" });
+  pushEntry({ loc: `${cleanOrigin}/contact`, changefreq: "monthly", priority: "0.7" });
+  for (const colMeta of CANONICAL_COLLECTION_SLUGS) {
+    const count = publishedProducts.filter(
+      (p) => colMeta.filterType === "collection" ? p.collection === colMeta.filterId : p.category === colMeta.filterId
+    ).length;
+    if (count > 0) {
+      pushEntry({
+        loc: `${cleanOrigin}/collections/${encodeURIComponent(colMeta.slug)}`,
+        changefreq: "weekly",
+        priority: "0.8"
+      });
+    }
+  }
+  for (const col of collections) {
+    if (col.visible === false) continue;
+    const slug = col.slug || col.id;
+    const count = publishedProducts.filter((p) => p.collection === col.id).length;
+    if (count > 0) {
+      pushEntry({
+        loc: `${cleanOrigin}/collections/${encodeURIComponent(slug)}`,
+        changefreq: "weekly",
+        priority: "0.8"
+      });
+    }
+  }
+  for (const cat of categories) {
+    if (cat.visible === false) continue;
+    const count = publishedProducts.filter((p) => p.category === cat.id).length;
+    if (count > 0) {
+      const slug = resolveCollectionSlugFromCategory(cat.id);
+      pushEntry({
+        loc: `${cleanOrigin}/collections/${encodeURIComponent(slug)}`,
+        changefreq: "weekly",
+        priority: "0.8"
+      });
+    }
+  }
+  for (const product of publishedProducts) {
+    const slug = product.slug || product.id;
+    let lastmod;
+    if (product.createdAt) {
+      const d = new Date(product.createdAt);
+      if (!Number.isNaN(d.getTime())) {
+        lastmod = d.toISOString().split("T")[0];
+      }
+    }
+    pushEntry({
+      loc: `${cleanOrigin}/product/${encodeURIComponent(slug)}`,
+      lastmod,
+      changefreq: "weekly",
+      priority: "0.85"
+    });
+  }
+  const urlNodes = entries.map((e) => {
+    const lines = [`  <url>`, `    <loc>${escapeXml(e.loc)}</loc>`];
+    if (e.lastmod) lines.push(`    <lastmod>${escapeXml(e.lastmod)}</lastmod>`);
+    if (e.changefreq) lines.push(`    <changefreq>${escapeXml(e.changefreq)}</changefreq>`);
+    if (e.priority) lines.push(`    <priority>${escapeXml(e.priority)}</priority>`);
+    lines.push(`  </url>`);
+    return lines.join("\n");
+  }).join("\n");
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    urlNodes,
+    "</urlset>",
+    ""
+  ].join("\n");
+}
+function buildSeoHeadBlock(descriptor) {
+  const tags = [
+    `<title>${escapeHtml(descriptor.title)}</title>`,
+    `<meta name="description" content="${escapeHtml(descriptor.description)}" />`,
+    `<meta name="robots" content="${escapeHtml(descriptor.robots)}" />`,
+    `<link rel="canonical" href="${escapeHtml(descriptor.canonicalUrl)}" />`,
+    `<meta property="og:site_name" content="FIZAH.KNITS" />`,
+    `<meta property="og:locale" content="en_US" />`,
+    `<meta property="og:type" content="${escapeHtml(descriptor.ogType)}" />`,
+    `<meta property="og:title" content="${escapeHtml(descriptor.ogTitle)}" />`,
+    `<meta property="og:description" content="${escapeHtml(descriptor.ogDescription)}" />`,
+    `<meta property="og:url" content="${escapeHtml(descriptor.ogUrl)}" />`,
+    `<meta property="og:image" content="${escapeHtml(descriptor.ogImage)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(descriptor.ogTitle)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(descriptor.ogDescription)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(descriptor.ogImage)}" />`
+  ];
+  if (descriptor.ogType === "product") {
+    if (descriptor.priceAmount) {
+      tags.push(
+        `<meta property="product:price:amount" content="${escapeHtml(descriptor.priceAmount)}" />`
+      );
+    }
+    if (descriptor.priceCurrency) {
+      tags.push(
+        `<meta property="product:price:currency" content="${escapeHtml(descriptor.priceCurrency)}" />`
+      );
+    }
+    if (descriptor.availability) {
+      tags.push(
+        `<meta property="product:availability" content="${escapeHtml(descriptor.availability)}" />`
+      );
+    }
+  }
+  for (const schema of descriptor.jsonLd) {
+    const safeJson = JSON.stringify(schema).replace(/<\/script>/gi, "<\\/script>");
+    tags.push(
+      `<script type="application/ld+json" data-fizah-seo="jsonld">${safeJson}</script>`
+    );
+  }
+  return tags.join("\n    ");
+}
+function buildSemanticSsrBody(route, products, categories, collections, settings) {
+  const published = products.filter((p) => p.published !== false);
+  const brand = escapeHtml(settings?.brandName || STORE_CONFIG.brandName);
+  const waDisplay = escapeHtml(
+    settings?.whatsappDisplayNumber || STORE_CONFIG.whatsappDisplayNumber
+  );
+  const waNum = escapeHtml(
+    (settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber).replace(/[^\d]/g, "")
+  );
+  const igUrl = escapeHtml(settings?.instagramUrl || STORE_CONFIG.instagramUrl);
+  const navLinks = `
+    <header style="padding:16px;border-bottom:1px solid #EBDCE1;">
+      <a href="/"><strong>${brand}</strong></a>
+      <nav aria-label="Primary">
+        <a href="/">Home</a> |
+        <a href="/shop">Shop</a> |
+        <a href="/collections">Collections</a> |
+        <a href="/new">New Arrivals</a> |
+        <a href="/about">About Us</a> |
+        <a href="/contact">Contact</a>
+      </nav>
+    </header>
+  `;
+  let mainContent = "";
+  if (route.page === "home") {
+    const featured = published.slice(0, 8);
+    mainContent = `
+      <main>
+        <h1>Little Stitches, Big Warmth \u2014 ${brand}</h1>
+        <p>Handcrafted crochet bags, crochet sweaters, everlasting crochet flowers, gloves, plushies, and custom crochet products stitched slowly with love.</p>
+        <section>
+          <h2>Explore Crochet Collections</h2>
+          <ul>
+            ${CANONICAL_COLLECTION_SLUGS.map(
+      (c) => `<li><a href="/collections/${escapeHtml(c.slug)}">${escapeHtml(c.h1)}</a></li>`
+    ).join("\n")}
+          </ul>
+        </section>
+        <section>
+          <h2>Featured Handmade Crochet Pieces</h2>
+          <ul>
+            ${featured.map(
+      (p) => `<li><a href="/product/${escapeHtml(p.slug || p.id)}">${escapeHtml(
+        p.name
+      )}</a> \u2014 ${escapeHtml(formatPKR(getEffectiveProductPrice(p)))}</li>`
+    ).join("\n")}
+          </ul>
+        </section>
+      </main>
+    `;
+  } else if (route.page === "collections") {
+    mainContent = `
+      <main>
+        <h1>Fizah Crochet Collections &amp; Handmade Designs</h1>
+        <p>Explore curated handmade crochet products across crochet fashion, sweaters, clothing, bags, accessories, gloves, flowers, plushies, and home decor.</p>
+        <ul>
+          ${CANONICAL_COLLECTION_SLUGS.map(
+      (c) => `<li><a href="/collections/${escapeHtml(c.slug)}">${escapeHtml(c.h1)}</a> \u2014 ${escapeHtml(
+        c.description
+      )}</li>`
+    ).join("\n")}
+        </ul>
+      </main>
+    `;
+  } else if (route.page === "shop") {
+    const activeSlug = route.collection && route.collection !== "all" ? route.collection : route.category && route.category !== "all" ? resolveCollectionSlugFromCategory(route.category) : "";
+    const meta = activeSlug ? findCollectionLandingMeta(activeSlug, categories, collections) : null;
+    const list = published.filter((p) => {
+      if (route.newOnly && !p.isNewArrival) return false;
+      if (meta?.filterType === "collection" && p.collection !== meta.filterId) return false;
+      if (meta?.filterType === "category" && p.category !== meta.filterId) return false;
+      if (!meta && route.collection && route.collection !== "all" && p.collection !== route.collection) {
+        return false;
+      }
+      return true;
+    });
+    const heading = route.newOnly ? "New Arrivals \u2014 Latest Fizah Crochet Designs" : meta ? meta.h1 : "Shop Handmade Crochet Products";
+    const intro = route.newOnly ? "Discover the newest small-batch crochet pieces fresh off the hook at FIZAH.KNITS." : meta ? meta.intro : "Browse every handmade crochet bag, cardigan, sweater, flower bouquet, glove pair, plushie, and home decor creation at the Fizah store.";
+    mainContent = `
+      <main>
+        <h1>${escapeHtml(heading)}</h1>
+        <p>${escapeHtml(intro)}</p>
+        <ul>
+          ${list.map(
+      (p) => `<li><a href="/product/${escapeHtml(p.slug || p.id)}">${escapeHtml(
+        p.name
+      )}</a> \u2014 ${escapeHtml(formatPKR(getEffectiveProductPrice(p)))} (${escapeHtml(
+        p.categoryLabel
+      )})</li>`
+    ).join("\n")}
+        </ul>
+      </main>
+    `;
+  } else if (route.page === "product") {
+    const product = published.find(
+      (p) => p.slug === route.productId || p.id === route.productId
+    );
+    if (product) {
+      const colSlug = product.collection || resolveCollectionSlugFromCategory(product.category);
+      mainContent = `
+        <main>
+          <nav aria-label="Breadcrumb">
+            <a href="/">Home</a> / <a href="/shop">Shop</a> /
+            <a href="/collections/${escapeHtml(colSlug)}">${escapeHtml(
+        product.collectionLabel || product.categoryLabel
+      )}</a> /
+            <span>${escapeHtml(product.name)}</span>
+          </nav>
+          <h1>${escapeHtml(product.name)}</h1>
+          <p>${escapeHtml(formatPKR(getEffectiveProductPrice(product)))}</p>
+          <p>${escapeHtml(product.description)}</p>
+          <p>Yarn &amp; Craft: ${escapeHtml(product.yarnMaterial)}. Preparation Time: ${escapeHtml(
+        product.preparationTime
+      )}.</p>
+        </main>
+      `;
+    } else {
+      mainContent = `
+        <main>
+          <h1>Product Not Found</h1>
+          <p>We could not find that handmade crochet creation. <a href="/shop">Browse the Fizah store</a>.</p>
+        </main>
+      `;
+    }
+  } else if (route.page === "about") {
+    mainContent = `
+      <main>
+        <h1>About ${brand} \u2014 Handmade Crochet Boutique</h1>
+        <p>${brand} began around a sunlit wooden table with pastel yarn and a single crochet hook\u2014creating handmade crochet clothing, crochet bags, sweaters, and everlasting flower bouquets one stitch at a time.</p>
+        <p><a href="/shop">Explore our handmade catalogue</a> or <a href="/contact">request a custom crochet order</a>.</p>
+      </main>
+    `;
+  } else if (route.page === "contact") {
+    mainContent = `
+      <main>
+        <h1>Contact ${brand} \u2014 Custom Crochet Orders &amp; Store Support</h1>
+        <p>Reach out to the Fizah store on WhatsApp (${waDisplay}) or Instagram (<a href="${igUrl}">${igUrl}</a>) for custom crochet orders, bespoke shades, sizing, and delivery support across Pakistan.</p>
+        <p><a href="https://wa.me/${waNum}">Chat on WhatsApp</a></p>
+      </main>
+    `;
+  } else if (route.page === "checkout" || route.page === "admin") {
+    mainContent = `<main><h1>${brand}</h1></main>`;
+  } else {
+    mainContent = `
+      <main>
+        <h1>Page Not Found</h1>
+        <p>The page you requested could not be found. <a href="/">Return Home</a> or <a href="/shop">Browse All Products</a>.</p>
+      </main>
+    `;
+  }
+  return `<div data-ssr-fallback="true" style="max-width:72rem;margin:0 auto;padding:16px;font-family:sans-serif;color:#30262B;">${navLinks}${mainContent}</div>`;
+}
+function injectSeoIntoHtml(templateHtml, descriptor, route, products, categories, collections, settings) {
+  const headTags = buildSeoHeadBlock(descriptor);
+  let html = templateHtml.replace(
+    /<!--\s*SEO_META_START\s*-->[\s\S]*?<!--\s*SEO_META_END\s*-->/,
+    `<!-- SEO_META_START -->
+    ${headTags}
+    <!-- SEO_META_END -->`
+  );
+  const ssrBody = buildSemanticSsrBody(route, products, categories, collections, settings);
+  html = html.replace(
+    /<!--\s*SEO_SSR_START\s*-->[\s\S]*?<!--\s*SEO_SSR_END\s*-->/,
+    `<!-- SEO_SSR_START -->${ssrBody}<!-- SEO_SSR_END -->`
+  );
+  return html;
+}
+function resolveHtmlTemplatePath() {
+  const candidates = [
+    path.resolve(process.cwd(), "api/_lib/index.html"),
+    path.resolve(process.cwd(), "dist/index.html"),
+    path.resolve(process.cwd(), "index.html")
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[candidates.length - 1];
+}
+async function renderSeoPageHtml(req, store, templateOverride) {
+  const origin = resolveRequestOrigin(req);
+  const { route, hasNonIndexableQuery } = parseServerPageRoute(
+    req.path,
+    req.query
+  );
+  const [products, categories, collections, settings] = await Promise.all([
+    store.listProducts(false),
+    store.listCategories(false),
+    store.listCollections(false),
+    store.getSettings()
+  ]);
+  let productReviews = [];
+  if (route.page === "product") {
+    const matched = products.find(
+      (p) => p.published !== false && (p.slug === route.productId || p.id === route.productId)
+    );
+    if (matched) {
+      productReviews = await store.listReviewsForProduct(matched.id);
+    }
+  }
+  const descriptor = buildSeoDescriptor({
+    origin,
+    route,
+    products,
+    categories,
+    collections,
+    settings,
+    productReviews,
+    hasNonIndexableQuery
+  });
+  const templateHtml = templateOverride ?? fs.readFileSync(resolveHtmlTemplatePath(), "utf8");
+  const html = injectSeoIntoHtml(
+    templateHtml,
+    descriptor,
+    route,
+    products,
+    categories,
+    collections,
+    settings
+  );
+  return { html, descriptor };
+}
+
+// server/createApp.ts
 var VALID_ORDER_STATUSES = [
   "PENDING_CONFIRMATION",
   "PENDING",
@@ -5229,12 +6538,14 @@ function parseDateParam(raw, endOfDay = false) {
   }
   return d;
 }
-async function createApiApp() {
+async function createApiApp(options = {}) {
   const store = await initializeStore();
   await seedInitialAdminFromEnv(store);
   const sessionSecretSource = process.env.SESSION_SECRET?.trim() || await store.getOrCreateSessionSecret();
   const sessionSecret = crypto5.createHash("sha256").update(sessionSecretSource).digest();
   const app = express();
+  app.locals.store = store;
+  app.locals.renderSeoPage = (req, templateOverride) => renderSeoPageHtml(req, store, templateOverride);
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(
@@ -5321,7 +6632,38 @@ async function createApiApp() {
       error: "Too many order or contact submissions from your network. Please wait 15 minutes before trying again."
     }
   });
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
   app.use("/api", apiLimiter);
+  app.get(["/robots.txt", "/api/robots.txt"], (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+    res.removeHeader("X-Robots-Tag");
+    res.send(generateRobotsTxt(origin));
+  });
+  app.get(["/sitemap.xml", "/api/sitemap.xml"], async (req, res, next) => {
+    try {
+      const origin = resolveRequestOrigin(req);
+      const xml = await generateSitemapXml(origin, store);
+      res.setHeader("Content-Type", "application/xml; charset=utf-8");
+      res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+      res.removeHeader("X-Robots-Tag");
+      res.send(xml);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.use((req, res, next) => {
+    const redirectTarget = getCanonicalRedirectUrl(req);
+    if (redirectTarget) {
+      res.redirect(301, redirectTarget);
+      return;
+    }
+    next();
+  });
   async function requireAdminAuth(req, res, next) {
     if (!verifyMutationOrigin(req)) {
       res.status(403).json({ error: "Cross-origin mutation blocked." });
@@ -7031,6 +8373,26 @@ async function createApiApp() {
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "API route not found." });
   });
+  if (options.enableSsrPageFallback !== false) {
+    app.get("*", async (req, res, next) => {
+      if (req.path.startsWith("/api")) {
+        next();
+        return;
+      }
+      try {
+        const { html, descriptor } = await renderSeoPageHtml(req, store);
+        if (descriptor.robots.includes("noindex")) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          res.setHeader("Cache-Control", "no-store");
+        } else {
+          res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+        }
+        res.status(descriptor.statusCode).type("text/html; charset=utf-8").send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
   app.use((err, req, res, next) => {
     if (res.headersSent) {
       next(err);
@@ -7061,6 +8423,23 @@ function normalizeVercelRequestUrl(req) {
   const rawUrl = req.url || "/";
   const parsed = new URL(rawUrl, "http://localhost");
   const pathParam = parsed.searchParams.get("__path");
+  if (pathParam === "__seo_sitemap") {
+    req.url = "/sitemap.xml";
+    return;
+  }
+  if (pathParam === "__seo_robots") {
+    req.url = "/robots.txt";
+    return;
+  }
+  if (pathParam === "__seo_page") {
+    const routeParam = parsed.searchParams.get("__route") || "/";
+    parsed.searchParams.delete("__path");
+    parsed.searchParams.delete("__route");
+    const cleanRoute = routeParam.startsWith("/") ? routeParam : `/${routeParam}`;
+    const qs = parsed.searchParams.toString();
+    req.url = `${cleanRoute}${qs ? `?${qs}` : ""}`;
+    return;
+  }
   if (pathParam !== null && (parsed.pathname === "/api" || parsed.pathname === "/api/" || parsed.pathname === "/api/index" || parsed.pathname === "/api/index.js")) {
     parsed.searchParams.delete("__path");
     const cleanSub = pathParam.replace(/^\/+/, "");

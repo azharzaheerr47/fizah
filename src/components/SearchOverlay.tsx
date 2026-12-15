@@ -84,48 +84,59 @@ export function SearchOverlay({
             <div className="space-y-2">
               <div className="flex items-center justify-between pb-2 text-xs text-[#5C4A54]">
                 <span>{query.trim() ? 'Matching Designs' : 'Popular Handmade Pieces'}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onNavigate({ page: 'shop', category: 'all', collection: 'all' });
+                <a
+                  href="/shop"
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                      e.preventDefault();
+                      onClose();
+                      onNavigate({ page: 'shop', category: 'all', collection: 'all' });
+                    }
                   }}
                   className="font-medium text-[#76546A] hover:underline"
                 >
                   Browse full shop
-                </button>
+                </a>
               </div>
-              {results.map((product) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onNavigate({ page: 'product', productId: product.id });
-                  }}
-                  className="flex w-full items-center gap-4 rounded-xl p-2.5 text-left transition-colors hover:bg-[#F5E6EA]"
-                >
-                  <ProductMedia
-                    src={product.primaryImage}
-                    alt={product.name}
-                    motif={product.motif}
-                    colorHex={product.colors[0]?.hex}
-                    accentHex={product.colors[0]?.accentHex}
-                    className="h-14 w-16 shrink-0 rounded-lg"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#30262B]">
-                      {product.name}
-                    </p>
-                    <p className="truncate text-xs text-[#5C4A54]">
-                      {product.categoryLabel} · {product.colors.length} yarn shades
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-semibold text-[#30262B] tabular-nums">
-                    {formatPKR(product.price)}
-                  </span>
-                </button>
-              ))}
+              {results.map((product) => {
+                const slug = product.slug || product.id;
+                return (
+                  <a
+                    key={product.id}
+                    href={`/product/${encodeURIComponent(slug)}`}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                        e.preventDefault();
+                        onClose();
+                        onNavigate({ page: 'product', productId: slug });
+                      }
+                    }}
+                    className="flex w-full items-center gap-4 rounded-xl p-2.5 text-left transition-colors hover:bg-[#F5E6EA]"
+                  >
+                    <ProductMedia
+                      src={product.primaryImage}
+                      alt={`${product.name} — handmade ${product.categoryLabel}`}
+                      motif={product.motif}
+                      colorHex={product.colors[0]?.hex}
+                      accentHex={product.colors[0]?.accentHex}
+                      width={120}
+                      height={100}
+                      className="h-14 w-16 shrink-0 rounded-lg"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[#30262B]">
+                        {product.name}
+                      </p>
+                      <p className="truncate text-xs text-[#5C4A54]">
+                        {product.categoryLabel} · {product.colors.length} yarn shades
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-[#30262B] tabular-nums">
+                      {formatPKR(product.price)}
+                    </span>
+                  </a>
+                );
+              })}
             </div>
           )}
         </div>

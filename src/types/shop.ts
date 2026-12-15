@@ -465,8 +465,10 @@ export type AdminSection =
 export type PageRoute =
   | { page: 'home' }
   | { page: 'shop'; category?: CategoryId | 'all'; collection?: CollectionId | 'all'; newOnly?: boolean; wishlistOnly?: boolean }
+  | { page: 'collections' }
   | { page: 'product'; productId: string }
   | { page: 'checkout' }
   | { page: 'about' }
   | { page: 'contact' }
-  | { page: 'admin'; section?: AdminSection };
+  | { page: 'admin'; section?: AdminSection }
+  | { page: 'not-found'; attemptedPath?: string };

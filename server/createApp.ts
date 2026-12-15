@@ -57,6 +57,13 @@ import {
   normalizeWhatsAppBusinessNumber,
   validateCheckoutForm,
 } from '../src/utils/shopLogic.ts';
+import {
+  generateRobotsTxt,
+  generateSitemapXml,
+  getCanonicalRedirectUrl,
+  renderSeoPageHtml,
+  resolveRequestOrigin,
+} from './seo.ts';
 
 const VALID_ORDER_STATUSES: OrderStatus[] = [
   'PENDING_CONFIRMATION',
@@ -219,7 +226,13 @@ function parseDateParam(raw: unknown, endOfDay = false): Date | undefined {
   return d;
 }
 
-export async function createApiApp(): Promise<Express> {
+export interface CreateApiAppOptions {
+  enableSsrPageFallback?: boolean;
+}
+
+export async function createApiApp(
+  options: CreateApiAppOptions = {}
+): Promise<Express> {
   const store = await initializeStore();
   await seedInitialAdminFromEnv(store);
   const sessionSecretSource =
@@ -230,6 +243,10 @@ export async function createApiApp(): Promise<Express> {
     .digest();
 
   const app = express();
+  app.locals.store = store;
+  app.locals.renderSeoPage = (req: Request, templateOverride?: string) =>
+    renderSeoPageHtml(req, store, templateOverride);
+
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
@@ -331,7 +348,46 @@ export async function createApiApp(): Promise<Express> {
     },
   });
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+
   app.use('/api', apiLimiter);
+
+  // ==========================================================
+  // TECHNICAL SEO: ROBOTS, SITEMAP & PERMANENT CANONICAL REDIRECTS
+  // ==========================================================
+
+  app.get(['/robots.txt', '/api/robots.txt'], (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+    res.removeHeader('X-Robots-Tag');
+    res.send(generateRobotsTxt(origin));
+  });
+
+  app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res, next) => {
+    try {
+      const origin = resolveRequestOrigin(req);
+      const xml = await generateSitemapXml(origin, store);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      res.removeHeader('X-Robots-Tag');
+      res.send(xml);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.use((req, res, next) => {
+    const redirectTarget = getCanonicalRedirectUrl(req);
+    if (redirectTarget) {
+      res.redirect(301, redirectTarget);
+      return;
+    }
+    next();
+  });
 
   async function requireAdminAuth(
     req: AuthenticatedRequest,
@@ -2300,6 +2356,27 @@ export async function createApiApp(): Promise<Express> {
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found.' });
   });
+
+  if (options.enableSsrPageFallback !== false) {
+    app.get('*', async (req, res, next) => {
+      if (req.path.startsWith('/api')) {
+        next();
+        return;
+      }
+      try {
+        const { html, descriptor } = await renderSeoPageHtml(req, store);
+        if (descriptor.robots.includes('noindex')) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+          res.setHeader('Cache-Control', 'no-store');
+        } else {
+          res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        }
+        res.status(descriptor.statusCode).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
 
   // Safe error handler (never leak stack traces)
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {

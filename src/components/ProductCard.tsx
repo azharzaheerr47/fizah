@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { Heart, ShoppingBag } from 'lucide-react';
 import type { Product } from '../types/shop';
 import { formatPKR, getEffectiveProductPrice } from '../utils/shopLogic';
@@ -29,6 +29,15 @@ export function ProductCard({
   const outOfStock =
     product.inStock === false ||
     (typeof product.stockQty === 'number' && product.stockQty <= 0);
+  const productSlug = product.slug || product.id;
+  const productHref = `/product/${encodeURIComponent(productSlug)}`;
+
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onViewDetails(productSlug);
+    }
+  };
 
   const handleQuickAdd = () => {
     if (outOfStock) return;
@@ -41,22 +50,22 @@ export function ProductCard({
     <article className="group flex flex-col overflow-hidden rounded-xl border border-[#EBDCE1] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       {/* Media Region */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F5E6EA]/50">
-        <button
-          type="button"
-          onClick={() => onViewDetails(product.id)}
+        <a
+          href={productHref}
+          onClick={handleLinkNav}
           className="block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#76546A]"
-          aria-label={`View details for ${product.name}`}
+          aria-label={`View ${product.name} — handmade ${product.categoryLabel}`}
         >
           <ProductMedia
             src={product.primaryImage}
-            alt={product.name}
+            alt={`${product.name} — handmade ${product.categoryLabel} by FIZAH.KNITS`}
             motif={product.motif}
             colorHex={activeColor?.hex}
             accentHex={activeColor?.accentHex}
             className="h-full w-full"
             imgClassName="group-hover:scale-[1.03]"
           />
-        </button>
+        </a>
 
         {/* Wishlist Heart */}
         <button
@@ -87,13 +96,13 @@ export function ProductCard({
         </p>
 
         <h3 className="mt-1 font-display text-lg font-semibold leading-snug text-[#30262B] sm:text-xl">
-          <button
-            type="button"
-            onClick={() => onViewDetails(product.id)}
+          <a
+            href={productHref}
+            onClick={handleLinkNav}
             className="text-left hover:text-[#76546A]"
           >
             {product.name}
-          </button>
+          </a>
         </h3>
 
         <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#5C4A54]">
@@ -145,13 +154,13 @@ export function ProductCard({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => onViewDetails(product.id)}
+            <a
+              href={productHref}
+              onClick={handleLinkNav}
               className="whitespace-nowrap text-xs font-medium text-[#76546A] hover:text-[#30262B] hover:underline"
             >
               View Details
-            </button>
+            </a>
           </div>
 
           <button

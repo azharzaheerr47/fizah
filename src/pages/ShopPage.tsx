@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { Heart, Search, X } from 'lucide-react';
 import { FEATURED_CATEGORIES, TRENDING_COLLECTIONS } from '../catalog/products';
 import type {
@@ -9,6 +10,10 @@ import type {
   Product,
   SortOption,
 } from '../types/shop';
+import {
+  findCollectionLandingMeta,
+  resolveCollectionSlugFromCategory,
+} from '../utils/seo';
 import { filterProducts } from '../utils/shopLogic';
 import { ProductCard } from '../components/ProductCard';
 
@@ -86,6 +91,17 @@ export function ShopPage({
     sortBy,
   });
 
+  const activeLandingSlug =
+    selectedCollection !== 'all'
+      ? selectedCollection
+      : selectedCategory !== 'all'
+        ? resolveCollectionSlugFromCategory(selectedCategory)
+        : '';
+
+  const landingMeta = activeLandingSlug
+    ? findCollectionLandingMeta(activeLandingSlug, categories, collections)
+    : null;
+
   const activeCollectionInfo = rawCollections.find((c) => c.id === selectedCollection);
 
   const resetAllFilters = () => {
@@ -95,6 +111,14 @@ export function ShopPage({
     onWishlistOnlyChange(false);
     onSearchChange('');
     onSortChange('featured');
+    onNavigate({ page: 'shop', category: 'all', collection: 'all' });
+  };
+
+  const handleLinkNav = (e: MouseEvent<HTMLAnchorElement>, route: PageRoute) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      onNavigate(route);
+    }
   };
 
   const hasActiveFilters =
@@ -104,28 +128,78 @@ export function ShopPage({
     wishlistOnly ||
     searchQuery.trim().length > 0;
 
+  const pageHeading = wishlistOnly
+    ? 'Saved Wishlist'
+    : newOnly
+      ? 'New Arrivals'
+      : landingMeta
+        ? landingMeta.h1
+        : activeCollectionInfo
+          ? activeCollectionInfo.name
+          : 'Shop Handmade Crochet Products';
+
+  const pageIntro = landingMeta
+    ? landingMeta.intro
+    : activeCollectionInfo
+      ? activeCollectionInfo.description
+      : 'Browse the complete Fizah store of handmade crochet products—daisy crochet bags, crochet sweaters, breezy crochet clothing, scalloped gloves, everlasting bouquets, plushies, and home decor crafted individually to order.';
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
+      <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-2 text-xs text-[#5C4A54]">
+        <a
+          href="/"
+          onClick={(e) => handleLinkNav(e, { page: 'home' })}
+          className="hover:text-[#76546A]"
+        >
+          Home
+        </a>
+        <span aria-hidden="true">/</span>
+        {landingMeta ? (
+          <>
+            <a
+              href="/collections"
+              onClick={(e) => handleLinkNav(e, { page: 'collections' })}
+              className="hover:text-[#76546A]"
+            >
+              Collections
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="font-medium text-[#30262B]">{landingMeta.h1}</span>
+          </>
+        ) : newOnly ? (
+          <>
+            <a
+              href="/shop"
+              onClick={(e) =>
+                handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+              }
+              className="hover:text-[#76546A]"
+            >
+              Shop
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="font-medium text-[#30262B]">New Arrivals</span>
+          </>
+        ) : (
+          <span className="font-medium text-[#30262B]">
+            {wishlistOnly ? 'Wishlist' : 'Shop'}
+          </span>
+        )}
+      </nav>
+
       {/* Page Header */}
       <div className="border-b border-[#EBDCE1] pb-8">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#76546A]">
-          Handcrafted Catalogue
+          FIZAH.KNITS Handcrafted Catalogue
         </p>
         <div className="mt-2 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h1 className="font-display text-4xl font-semibold text-[#30262B] sm:text-5xl">
-              {wishlistOnly
-                ? 'Saved Wishlist'
-                : newOnly
-                ? 'New Arrivals'
-                : activeCollectionInfo
-                ? activeCollectionInfo.name
-                : 'Shop Handmade Crochet'}
+              {pageHeading}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm text-[#5C4A54]">
-              {activeCollectionInfo
-                ? activeCollectionInfo.description
-                : 'Every crochet bag, cardigan, flower bouquet, accessory, plushie, and decor item is handcrafted individually to order.'}
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5C4A54]">
+              {pageIntro}
             </p>
           </div>
 
@@ -152,9 +226,16 @@ export function ShopPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNewOnlyChange(!newOnly)}
+            <a
+              href="/new"
+              onClick={(e) =>
+                handleLinkNav(e, {
+                  page: 'shop',
+                  category: 'all',
+                  collection: 'all',
+                  newOnly: !newOnly,
+                })
+              }
               aria-pressed={newOnly}
               className={`whitespace-nowrap rounded-full border px-4 py-2 text-xs font-medium ${
                 newOnly
@@ -163,7 +244,7 @@ export function ShopPage({
               }`}
             >
               New Arrivals
-            </button>
+            </a>
 
             <button
               type="button"
@@ -203,25 +284,30 @@ export function ShopPage({
           Trending Collections
         </p>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onCollectionChange('all')}
+          <a
+            href="/shop"
+            onClick={(e) =>
+              handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+            }
             className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium ${
-              selectedCollection === 'all'
+              selectedCollection === 'all' && selectedCategory === 'all' && !newOnly
                 ? 'bg-[#30262B] text-white'
                 : 'bg-[#F5E6EA] text-[#30262B] hover:bg-[#EBD3DA]'
             }`}
           >
             All Collections
-          </button>
+          </a>
           {activeCollections.map((col) => (
-            <button
+            <a
               key={col.id}
-              type="button"
-              onClick={() => {
-                onCollectionChange(col.id);
-                onCategoryChange('all');
-              }}
+              href={`/collections/${encodeURIComponent(col.id)}`}
+              onClick={(e) =>
+                handleLinkNav(e, {
+                  page: 'shop',
+                  category: 'all',
+                  collection: col.id,
+                })
+              }
               className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium ${
                 selectedCollection === col.id
                   ? 'bg-[#76546A] text-white'
@@ -229,7 +315,7 @@ export function ShopPage({
               }`}
             >
               {col.name}
-            </button>
+            </a>
           ))}
         </div>
       </div>
@@ -240,34 +326,43 @@ export function ShopPage({
           Categories
         </p>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onCategoryChange('all')}
+          <a
+            href="/shop"
+            onClick={(e) =>
+              handleLinkNav(e, { page: 'shop', category: 'all', collection: 'all' })
+            }
             className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium ${
-              selectedCategory === 'all'
+              selectedCategory === 'all' && selectedCollection === 'all'
                 ? 'border-[#C58F9D] bg-[#C58F9D] text-white'
                 : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
             }`}
           >
             All Categories
-          </button>
-          {visibleCategories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                onCategoryChange(cat.id);
-                onCollectionChange('all');
-              }}
-              className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium ${
-                selectedCategory === cat.id
-                  ? 'border-[#C58F9D] bg-[#C58F9D] text-white'
-                  : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
-              }`}
-            >
-              {cat.name}
-            </button>
-          ))}
+          </a>
+          {visibleCategories.map((cat) => {
+            const colSlug = resolveCollectionSlugFromCategory(cat.id);
+            const active = selectedCategory === cat.id;
+            return (
+              <a
+                key={cat.id}
+                href={`/collections/${encodeURIComponent(colSlug)}`}
+                onClick={(e) =>
+                  handleLinkNav(e, {
+                    page: 'shop',
+                    category: cat.id,
+                    collection: 'all',
+                  })
+                }
+                className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium ${
+                  active
+                    ? 'border-[#C58F9D] bg-[#C58F9D] text-white'
+                    : 'border-[#DFD2D7] bg-white text-[#30262B] hover:bg-[#F5E6EA]'
+                }`}
+              >
+                {cat.name}
+              </a>
+            );
+          })}
 
           {hasActiveFilters && (
             <button
