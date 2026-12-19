@@ -93,7 +93,7 @@ export function Navbar({
   const storePaused = settings && settings.storeAvailable === false;
   const marqueePrimaryMessage = storePaused
     ? 'Our crochet studio is temporarily taking a short crafting pause — WhatsApp inquiries remain open.'
-    : 'Free delivery on order above 5999';
+    : 'Free delivery on order above 5999 rupees';
   const marqueeMessages =
     !storePaused && announcement && announcement.toLowerCase() !== marqueePrimaryMessage.toLowerCase()
       ? [marqueePrimaryMessage, announcement]

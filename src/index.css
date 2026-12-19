@@ -39,12 +39,14 @@ html {
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: fizah-marquee 26s linear infinite;
+  transform: translate3d(0, 0, 0);
+  animation: fizah-marquee 28s linear infinite !important;
+  animation-iteration-count: infinite !important;
 }
 
 @media (hover: hover) {
   .marquee-viewport:hover .animate-fizah-marquee {
-    animation-play-state: paused;
+    animation-play-state: paused !important;
   }
 }
 
@@ -69,24 +71,7 @@ html {
   html {
     scroll-behavior: auto;
   }
-  .marquee-mask {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  .animate-fizah-marquee {
-    animation: none;
-    transform: none;
-    width: 100%;
-    justify-content: center;
-  }
-  .marquee-duplicate {
-    display: none;
-  }
-  .marquee-primary-item {
-    padding-left: 0;
-    gap: 0;
-  }
-  *,
+  *:not(.animate-fizah-marquee),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
