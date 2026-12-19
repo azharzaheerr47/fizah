@@ -26,9 +26,65 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes fizah-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-fizah-marquee {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: fizah-marquee 26s linear infinite;
+}
+
+@media (hover: hover) {
+  .marquee-viewport:hover .animate-fizah-marquee {
+    animation-play-state: paused;
+  }
+}
+
+.marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 20px,
+    black calc(100% - 20px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 20px,
+    black calc(100% - 20px),
+    transparent
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .marquee-mask {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .animate-fizah-marquee {
+    animation: none;
+    transform: none;
+    width: 100%;
+    justify-content: center;
+  }
+  .marquee-duplicate {
+    display: none;
+  }
+  .marquee-primary-item {
+    padding-left: 0;
+    gap: 0;
   }
   *,
   *::before,

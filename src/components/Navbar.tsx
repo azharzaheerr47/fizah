@@ -91,6 +91,14 @@ export function Navbar({
 
   const announcement = settings?.storeAnnouncement?.trim();
   const storePaused = settings && settings.storeAvailable === false;
+  const marqueePrimaryMessage = storePaused
+    ? 'Our crochet studio is temporarily taking a short crafting pause — WhatsApp inquiries remain open.'
+    : 'Free delivery on order above 5999';
+  const marqueeMessages =
+    !storePaused && announcement && announcement.toLowerCase() !== marqueePrimaryMessage.toLowerCase()
+      ? [marqueePrimaryMessage, announcement]
+      : [marqueePrimaryMessage];
+  const repeatedTrack = Array.from({ length: 6 }, (_, i) => marqueeMessages[i % marqueeMessages.length]);
   const igUrl = sanitizeExternalUrl(settings?.instagramUrl, STORE_CONFIG.instagramUrl);
   const waNumber =
     settings?.whatsappBusinessNumber || STORE_CONFIG.whatsappBusinessNumber;
@@ -101,13 +109,44 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#EBDCE1] bg-[#FFF9F3]/95 backdrop-blur-sm">
-      {(announcement || storePaused) && (
-        <div className="bg-[#76546A] px-4 py-1.5 text-center text-xs font-medium text-white">
-          {storePaused
-            ? 'Our crochet studio is temporarily taking a short crafting pause — WhatsApp inquiries remain open.'
-            : announcement}
+      <div
+        role="region"
+        aria-label={marqueeMessages.join(' — ')}
+        className="marquee-viewport relative overflow-hidden border-b border-[#634559] bg-gradient-to-r from-[#76546A] via-[#866179] to-[#76546A] py-1.5 text-[11px] font-medium tracking-[0.12em] text-[#FFF9F3] uppercase sm:text-xs"
+      >
+        <div className="marquee-mask overflow-hidden">
+          <div className="animate-fizah-marquee">
+            <div className="flex shrink-0 items-center">
+              {repeatedTrack.map((msg, idx) => (
+                <span
+                  key={`a-${idx}`}
+                  aria-hidden={idx > 0}
+                  className={`inline-flex shrink-0 items-center gap-10 whitespace-nowrap pl-10 ${
+                    idx > 0 ? 'marquee-duplicate' : 'marquee-primary-item'
+                  }`}
+                >
+                  <span>{msg}</span>
+                  <span
+                    aria-hidden="true"
+                    className="marquee-duplicate inline-block h-1 w-1 rounded-full bg-[#F5E6EA]/75"
+                  />
+                </span>
+              ))}
+            </div>
+            <div aria-hidden="true" className="marquee-duplicate flex shrink-0 items-center">
+              {repeatedTrack.map((msg, idx) => (
+                <span
+                  key={`b-${idx}`}
+                  className="inline-flex shrink-0 items-center gap-10 whitespace-nowrap pl-10"
+                >
+                  <span>{msg}</span>
+                  <span className="inline-block h-1 w-1 rounded-full bg-[#F5E6EA]/75" />
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-      )}
+      </div>
 
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-6 sm:px-6 sm:py-3 lg:gap-8 lg:px-8">
         {/* Zone 1: Brand Wordmark + Emblem */}
